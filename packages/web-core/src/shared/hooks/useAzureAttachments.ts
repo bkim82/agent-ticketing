@@ -6,7 +6,7 @@ import {
   confirmAttachmentUpload,
   deleteAttachment,
   initAttachmentUpload,
-  uploadToAzure,
+  uploadToBlobStore,
 } from '@/shared/lib/remoteApi';
 import { buildAttachmentMarkdown } from '@/shared/lib/workspaceAttachments';
 
@@ -63,7 +63,7 @@ interface UseAzureAttachmentsReturn {
 // Constants
 // ---------------------------------------------------------------------------
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB: the server's request body limit
 const MAX_BATCH_SIZE = 10;
 const PENDING_ATTACHMENT_PREFIX = 'pending-attachment://';
 
@@ -256,7 +256,7 @@ export function useAzureAttachments({
           });
 
           if (!initResult.skip_upload) {
-            await uploadToAzure(initResult.upload_url, file, (pct) => {
+            await uploadToBlobStore(initResult.upload_url, file, (pct) => {
               setPendingAttachments((prev) =>
                 prev.map((p) => (p.file === file ? { ...p, progress: pct } : p))
               );

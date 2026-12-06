@@ -1,6 +1,6 @@
 # Remote Crate — Agent Guidelines
 
-The `remote` crate is the hosted Vibe Kanban Cloud server: an Axum HTTP API, a React SPA frontend, and real-time sync via ElectricSQL.
+The `remote` crate is the hosted Vibe Kanban Cloud server: an Axum HTTP API and a React SPA frontend. Clients stay in sync by polling REST snapshot routes (this fork does not use ElectricSQL).
 
 > See also: [root AGENTS.md](../../AGENTS.md) for repo-wide conventions.
 
@@ -8,15 +8,13 @@ The `remote` crate is the hosted Vibe Kanban Cloud server: an Axum HTTP API, a R
 
 ```
 remote-server (Axum, port 8081)
-  ├── /v1/*         REST API (CRUD + auth + webhooks)
-  ├── /shape/*      ElectricSQL proxy (auth-gated shape subscriptions)
-  └── /srv/static   React SPA (built by Vite, served as fallback)
+  ├── /v1/*           REST API (CRUD + auth)
+  ├── /v1/fallback/*  REST snapshot of each shape (polled by clients)
+  ├── /v1/blobs/*     Signed upload/download URLs for attachments
+  └── /srv/static     React SPA (built by Vite, served as fallback)
 
 PostgreSQL (port 5432)
-  └── wal_level=logical, electric_sync role with REPLICATION
-
-ElectricSQL (port 3000, internal)
-  └── Subscribes to Postgres via logical replication, streams shapes over HTTP
+  └── All data, including attachment files (`blob_data`, 4 MB cap)
 ```
 
 ## Build & Run
@@ -39,59 +37,43 @@ pnpm run remote:dev:clean
 
 Multi-stage Docker build: Node (frontend) → Rust (server) → Debian slim runtime.
 
-The billing crate (`vk-billing` feature) is a private dependency stripped at build time when `FEATURES` is empty. Do not add imports from the `billing` crate without gating them behind `#[cfg(feature = "vk-billing")]`.
-
 ## Key Modules
 
 | Module | Purpose |
 |--------|---------|
-| `app.rs` | Server bootstrap: pool → migrations → electric role → JWT → OAuth → services → listen |
+| `app.rs` | Server bootstrap: pool → migrations → JWT → OAuth → services → listen |
 | `config.rs` | `RemoteServerConfig` parsed from env vars. Empty strings treated as unset. |
-| `state.rs` | `AppState` shared across all routes (pool, JWT, OAuth, billing, R2, etc.) |
-| `shapes.rs` | 16 const `ShapeDefinition<T>` instances for ElectricSQL sync |
+| `state.rs` | `AppState` shared across all routes (pool, JWT, OAuth, blob store, etc.) |
+| `shapes.rs` | const `ShapeDefinition<T>` instances, one per synced table/scope |
 | `shape_definition.rs` | `ShapeDefinition` struct, `ShapeExport` trait, `define_shape!` macro |
 | `mutation_definition.rs` | `MutationBuilder` for type-safe CRUD routes + TS type generation |
 | `response.rs` | `MutationResponse<T>` — wraps data + Postgres `txid` |
-| `routes/electric_proxy.rs` | Auth-gated proxy forwarding shape requests to ElectricSQL |
+| `shape_routes.rs` | REST snapshot route for every shape (auth-checked) |
+| `blob_store.rs` | Attachment files in Postgres + signed upload/read URLs |
 | `routes/mod.rs` | Router tree, SPA fallback from `/srv/static` |
-| `db/mod.rs` | Pool creation, migrations, `ensure_electric_role_password()` |
+| `db/mod.rs` | Pool creation, migrations |
 | `auth/` | JWT, OAuth providers (GitHub/Google), session middleware |
 
-## ElectricSQL Integration
+## Sync Model
 
-Vibe Kanban uses [ElectricSQL](https://electric-sql.com) as a read-path sync engine: Postgres → ElectricSQL → clients over HTTP shapes. Writes go through the REST API.
+Clients poll instead of streaming:
 
-### How It Works
-
-1. **Shapes** are single-table subscriptions with optional `WHERE`/`columns` filters, defined as constants in `shapes.rs`.
-2. The **electric proxy** (`routes/electric_proxy.rs`) checks org/project membership, then forwards shape requests to the internal ElectricSQL service.
-3. **Mutations** (create/update/delete) go through REST endpoints and return `MutationResponse<T>` containing the Postgres transaction ID (`txid`).
-4. The frontend uses `txid` to know when Electric has caught up — once the mutation appears in the Electric stream, optimistic state is dropped.
-
-### The txid Handshake
-
-Every mutation handler must return the Postgres transaction ID:
-
-```rust
-// In a route handler
-let result = db::issues::create_issue(&pool, &payload).await?;
-// MutationResponse includes txid from pg_current_xact_id()
-Ok(Json(MutationResponse { data: result.data, txid: result.txid }))
-```
-
-The frontend awaits this txid on the Electric stream before dropping optimistic state. Omitting the txid causes UI flicker.
+1. **Shapes** are single-table row sets scoped by organization, project, issue or user, defined as constants in `shapes.rs`.
+2. Each shape has a **REST snapshot route** (`shape_routes.rs`, `/v1/fallback/...`) that checks membership and returns every row in scope.
+3. The frontend (`packages/web-core/src/shared/lib/electric/collections.ts`) re-fetches each snapshot every few seconds while the page is visible, and right after its own mutations.
+4. **Mutations** go through REST endpoints and return `MutationResponse<T>`. The `txid` field is kept for API compatibility but clients don't wait on it.
 
 ### Adding a New Synced Table
 
-1. **Create a migration** that creates the table and calls `ALTER TABLE ... REPLICA IDENTITY FULL` + `CALL electric.electrify('table_name')` (see `20260114000000_electric_sync_tables.sql` for examples).
-2. **Define a shape** in `shapes.rs` using the `define_shape!` macro. Shapes are parameterised by scope (organization, project, issue).
-3. **Add a proxy route** if the shape needs a new scope pattern in `electric_proxy.rs`.
-4. **Return txid** from all mutation routes for that table.
+1. **Create a migration** for the table.
+2. **Define a shape** in `shapes.rs` using the `define_shape!` macro.
+3. **Add its snapshot route** in `shape_routes.rs` with a membership check.
+4. Add `MutationBuilder` routes for writes.
 
 ### Security
 
-- **ElectricSQL is internal only** — never expose it directly to clients. All shape requests go through the auth-gated proxy in `electric_proxy.rs`.
 - Shape definitions (table, WHERE, columns) are server-controlled constants. The client cannot request arbitrary tables.
+- Blob URLs are HMAC-signed with a key derived from `VIBEKANBAN_REMOTE_JWT_SECRET` and expire after minutes.
 
 ## Mutation Pattern
 
@@ -121,7 +103,7 @@ This generates both the Axum router and TypeScript type metadata (via `HasJsonPa
 - Built during Docker image creation, served from `/srv/static`
 - Uses `VITE_APP_BASE_URL` and `VITE_API_BASE_URL` (baked in at build time)
 - OAuth uses PKCE flow (`pkce.ts`)
-- ElectricSQL shapes consumed via the proxy at `/shape/*`
+- Shapes polled from the REST snapshot routes
 
 ## Database
 
@@ -161,7 +143,7 @@ pnpm run remote:generate-types --check # CI mode — exits non-zero if file is s
 The generated file contains:
 
 1. **TypeScript interfaces** for every row and request type from `api-types` (each type's `::decl()` call in the `type_decls` vec).
-2. **`ShapeDefinition<T>` constants** — one per ElectricSQL shape, sourced from `shapes::all_shapes()`.
+2. **`ShapeDefinition<T>` constants** — one per shape, sourced from `shapes::all_shapes()`.
 3. **`MutationDefinition<TRow, TCreate, TUpdate>` constants** — one per CRUD entity, sourced from `routes::all_mutation_definitions()`.
 4. **Type helpers** (`MutationRowType`, `MutationCreateType`, `MutationUpdateType`) for extracting types from a mutation definition.
 
@@ -172,7 +154,5 @@ When adding a new type to `api-types` that the remote frontend needs, add its `:
 ## Common Pitfalls
 
 - **Empty string vs unset**: Docker Compose `${VAR:-}` produces `""`, which `std::env::var()` returns as `Ok("")`. Always check `!v.is_empty()` for optional config.
-- **ElectricSQL startup order**: Remote server must start first to create the `electric_sync` role. ElectricSQL will fail to connect if it starts before the server runs migrations.
-- **Billing feature gate**: All billing code must be behind `#[cfg(feature = "vk-billing")]`. The `billing` crate is stripped from Cargo.toml during self-hosted Docker builds.
 - **Frontend URL vars are build-time**: `VITE_*` variables are baked into the JS bundle. Changing them requires a rebuild.
 - **SPA fallback path**: The frontend is served from `/srv/static` (hardcoded). This path only exists inside the Docker container.

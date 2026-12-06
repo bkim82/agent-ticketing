@@ -80,7 +80,7 @@ class TokenManager {
     }
 
     // Skip token fetch if user is not logged in — avoids unnecessary 401s
-    // from Electric shapes or other background requests after logout.
+    // from synced collections or other background requests after logout.
     const cachedSystem = queryClient.getQueryData<{
       login_status?: { status: string };
     }>(['user-system']);
@@ -138,7 +138,7 @@ class TokenManager {
   }
 
   /**
-   * Register an Electric shape for pause/resume during token refresh.
+   * Register a synced collection for pause/resume during token refresh.
    * Returns an unsubscribe function.
    */
   registerShape(shape: PauseableShape): () => void {
@@ -168,7 +168,7 @@ class TokenManager {
 
   private async doRefresh(): Promise<string | null> {
     // Skip refresh if user is already logged out — avoids unnecessary 401s
-    // from Electric shapes or other background requests after logout.
+    // from synced collections or other background requests after logout.
     const cachedSystem = queryClient.getQueryData<{
       login_status?: { status: string };
     }>(['user-system']);

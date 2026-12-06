@@ -2,7 +2,6 @@ pub mod attachments;
 pub mod auth;
 pub mod blobs;
 pub mod digest;
-pub mod electric_publications;
 pub mod export;
 pub mod identity_errors;
 pub mod invitations;
@@ -91,22 +90,4 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
         .max_connections(10)
         .connect_with(options)
         .await
-}
-
-pub(crate) async fn ensure_electric_role_password(
-    pool: &PgPool,
-    password: &str,
-) -> Result<(), sqlx::Error> {
-    if password.is_empty() {
-        return Ok(());
-    }
-
-    // PostgreSQL doesn't support parameter binding for ALTER ROLE PASSWORD
-    // We need to escape the password properly and embed it directly in the SQL
-    let escaped_password = password.replace("'", "''");
-    let sql = format!("ALTER ROLE electric_sync WITH PASSWORD '{escaped_password}'");
-
-    sqlx::query(&sql).execute(pool).await?;
-
-    Ok(())
 }

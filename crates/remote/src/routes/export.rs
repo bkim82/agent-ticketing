@@ -319,7 +319,8 @@ async fn export_data(
             .map_err(|e| ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
         // Download and include actual files
-        if let Some(azure_blob) = state.azure_blob() {
+        {
+            let azure_blob = state.blob_store();
             for att in &attachments {
                 let issue_sid = att
                     .issue_id

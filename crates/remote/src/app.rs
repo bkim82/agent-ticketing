@@ -1,7 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use anyhow::{Context, bail};
-use secrecy::ExposeSecret;
 use tracing::instrument;
 
 use crate::{
@@ -11,7 +10,7 @@ use crate::{
         GitHubOAuthProvider, GoogleOAuthProvider, JwtService, OAuthHandoffService,
         OAuthTokenValidator, ProviderRegistry,
     },
-    azure_blob::AzureBlobService,
+    blob_store::BlobStore,
     config::RemoteServerConfig,
     db, digest,
     mail::{LoopsMailer, Mailer, NoopMailer},
@@ -34,21 +33,6 @@ impl Server {
         db::migrate(&pool)
             .await
             .context("failed to run database migrations")?;
-
-        if let Some(password) = config.electric_role_password.as_ref() {
-            db::ensure_electric_role_password(&pool, password.expose_secret())
-                .await
-                .context("failed to set electric role password")?;
-        }
-
-        if !config.electric_publication_names.is_empty() {
-            db::electric_publications::ensure_electric_publications(
-                &pool,
-                &config.electric_publication_names,
-            )
-            .await
-            .context("failed to sync Electric publications")?;
-        }
 
         let auth_config = config.auth.clone();
         let jwt = Arc::new(JwtService::new(auth_config.jwt_secret().clone()));
@@ -111,23 +95,18 @@ impl Server {
             )
         })?;
 
-        let azure_blob = config.azure_blob.as_ref().map(AzureBlobService::new);
-        if azure_blob.is_some() {
-            tracing::info!("Azure Blob storage service initialized");
-        } else {
-            tracing::info!(
-                "Azure Blob storage not configured. Set AZURE_STORAGE_ACCOUNT_NAME and AZURE_STORAGE_ACCOUNT_KEY to enable issue attachments."
-            );
-        }
+        let blob_store = BlobStore::new(
+            pool.clone(),
+            auth_config.jwt_secret(),
+            &server_public_base_url,
+        );
 
         let http_client = reqwest::Client::builder()
             .user_agent("VibeKanbanRemote/1.0")
             .build()
             .context("failed to create HTTP client")?;
 
-        if let Some(ref azure_blob_service) = azure_blob {
-            spawn_cleanup_task(pool.clone(), azure_blob_service.clone());
-        }
+        spawn_cleanup_task(pool.clone(), blob_store.clone());
 
         let digest_enabled = std::env::var("DIGEST_ENABLED")
             .map(|v| matches!(v.as_str(), "true" | "1"))
@@ -154,7 +133,7 @@ impl Server {
             mailer,
             server_public_base_url,
             http_client,
-            azure_blob,
+            blob_store,
         );
 
         let router = routes::router(state);

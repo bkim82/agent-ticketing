@@ -11,95 +11,6 @@ pub struct RemoteServerConfig {
     pub server_public_base_url: Option<String>,
     pub auth: AuthConfig,
     pub refresh_token_overlap_secs: i64,
-    pub electric_url: String,
-    pub electric_secret: Option<SecretString>,
-    pub electric_role_password: Option<SecretString>,
-    pub electric_publication_names: Vec<String>,
-    pub azure_blob: Option<AzureBlobConfig>,
-}
-
-#[derive(Debug, Clone)]
-pub enum AzureAuthMode {
-    /// Entra ID via user-assigned managed identity (production).
-    EntraId { client_id: String },
-    /// Shared Key via custom HMAC policy (local Azurite).
-    SharedKey,
-}
-
-#[derive(Debug, Clone)]
-pub struct AzureBlobConfig {
-    pub account_name: String,
-    /// Account key is always required for SAS token generation.
-    pub account_key: SecretString,
-    pub container_name: String,
-    pub endpoint_url: Option<String>,
-    pub public_endpoint_url: Option<String>,
-    pub presign_expiry_secs: u64,
-    pub auth_mode: AzureAuthMode,
-}
-
-impl AzureBlobConfig {
-    pub fn from_env() -> Result<Option<Self>, ConfigError> {
-        let account_name = match env::var("AZURE_STORAGE_ACCOUNT_NAME") {
-            Ok(v) if !v.trim().is_empty() => v,
-            Ok(_) => {
-                tracing::info!("AZURE_STORAGE_ACCOUNT_NAME is empty, Azure Blob storage disabled");
-                return Ok(None);
-            }
-            Err(_) => {
-                tracing::info!("AZURE_STORAGE_ACCOUNT_NAME not set, Azure Blob storage disabled");
-                return Ok(None);
-            }
-        };
-
-        tracing::info!("AZURE_STORAGE_ACCOUNT_NAME is set, checking other Azure Blob env vars");
-
-        let account_key = match env::var("AZURE_STORAGE_ACCOUNT_KEY") {
-            Ok(v) if !v.trim().is_empty() => v,
-            Ok(_) | Err(_) => return Err(ConfigError::MissingVar("AZURE_STORAGE_ACCOUNT_KEY")),
-        };
-
-        let container_name = env::var("AZURE_STORAGE_CONTAINER_NAME")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "issue-attachments".to_string());
-
-        let endpoint_url = env::var("AZURE_STORAGE_ENDPOINT_URL")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let public_endpoint_url = env::var("AZURE_STORAGE_PUBLIC_ENDPOINT_URL")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-
-        let auth_mode = match env::var("AZURE_MANAGED_IDENTITY_CLIENT_ID") {
-            Ok(client_id) if !client_id.trim().is_empty() => AzureAuthMode::EntraId { client_id },
-            Err(_) => AzureAuthMode::SharedKey,
-            Ok(_) => AzureAuthMode::SharedKey,
-        };
-
-        let presign_expiry_secs = env::var("AZURE_BLOB_PRESIGN_EXPIRY_SECS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(3600);
-
-        tracing::info!(
-            account_name = %account_name,
-            container_name = %container_name,
-            endpoint_url = ?endpoint_url,
-            auth_mode = ?auth_mode,
-            "Azure Blob config loaded successfully"
-        );
-
-        Ok(Some(Self {
-            account_name,
-            account_key: SecretString::new(account_key.into()),
-            container_name,
-            endpoint_url,
-            public_endpoint_url,
-            presign_expiry_secs,
-            auth_mode,
-        }))
-    }
 }
 
 #[derive(Debug, Error)]
@@ -131,64 +42,14 @@ impl RemoteServerConfig {
             .filter(|value| *value >= 0 && *value <= 300)
             .unwrap_or(60);
 
-        let electric_url =
-            env::var("ELECTRIC_URL").map_err(|_| ConfigError::MissingVar("ELECTRIC_URL"))?;
-
-        let electric_secret = env::var("ELECTRIC_SECRET")
-            .map(|s| SecretString::new(s.into()))
-            .ok();
-
-        let electric_role_password = env::var("ELECTRIC_ROLE_PASSWORD")
-            .ok()
-            .map(|s| SecretString::new(s.into()));
-        let electric_publication_names = match env::var("ELECTRIC_PUBLICATION_NAMES") {
-            Ok(value) => parse_publication_names(&value)?,
-            Err(_) => Vec::new(),
-        };
-
-        let azure_blob = AzureBlobConfig::from_env()?;
-
         Ok(Self {
             database_url,
             listen_addr,
             server_public_base_url,
             auth,
             refresh_token_overlap_secs,
-            electric_url,
-            electric_secret,
-            electric_role_password,
-            electric_publication_names,
-            azure_blob,
         })
     }
-}
-
-fn parse_publication_names(value: &str) -> Result<Vec<String>, ConfigError> {
-    let mut names = Vec::new();
-
-    for raw in value.split(',') {
-        let name = raw.trim();
-        if name.is_empty() {
-            continue;
-        }
-        if !is_valid_identifier(name) {
-            return Err(ConfigError::InvalidVar("ELECTRIC_PUBLICATION_NAMES"));
-        }
-        names.push(name.to_string());
-    }
-
-    Ok(names)
-}
-
-fn is_valid_identifier(value: &str) -> bool {
-    let mut chars = value.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    if !(first.is_ascii_alphabetic() || first == '_') {
-        return false;
-    }
-    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 #[derive(Debug, Clone)]

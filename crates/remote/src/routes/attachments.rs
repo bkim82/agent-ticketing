@@ -21,7 +21,7 @@ use crate::{
     AppState,
     attachments::thumbnail::ThumbnailService,
     auth::RequestContext,
-    azure_blob::AzureBlobError,
+    blob_store::{BlobStoreError, MAX_BLOB_SIZE},
     db::{
         attachments::{AttachmentError, AttachmentRepository},
         blobs::{BlobError, BlobRepository},
@@ -100,10 +100,8 @@ pub struct CommitAttachmentsResponse {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RouteError {
-    #[error("Azure Blob storage not configured")]
-    NotConfigured,
-    #[error("Azure Blob error: {0}")]
-    AzureBlob(#[from] AzureBlobError),
+    #[error("storage error: {0}")]
+    Storage(#[from] BlobStoreError),
     #[error("attachment error: {0}")]
     Attachment(#[from] AttachmentError),
     #[error("blob error: {0}")]
@@ -114,7 +112,7 @@ pub enum RouteError {
     NoThumbnail,
     #[error("access denied")]
     AccessDenied,
-    #[error("file too large (max 20MB)")]
+    #[error("file too large (max 4MB)")]
     FileTooLarge,
     #[error("upload not found or expired")]
     UploadNotFound,
@@ -127,12 +125,8 @@ pub enum RouteError {
 impl IntoResponse for RouteError {
     fn into_response(self) -> Response {
         let (status, message) = match &self {
-            RouteError::NotConfigured => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Attachment storage not available",
-            ),
-            RouteError::AzureBlob(e) => {
-                tracing::error!(error = %e, "Azure Blob error");
+            RouteError::Storage(e) => {
+                tracing::error!(error = %e, "Storage error");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Storage error")
             }
             RouteError::Attachment(e) => {
@@ -146,9 +140,7 @@ impl IntoResponse for RouteError {
             RouteError::NotFound => (StatusCode::NOT_FOUND, "Attachment not found"),
             RouteError::NoThumbnail => (StatusCode::NOT_FOUND, "No thumbnail available"),
             RouteError::AccessDenied => (StatusCode::FORBIDDEN, "Access denied"),
-            RouteError::FileTooLarge => {
-                (StatusCode::PAYLOAD_TOO_LARGE, "File too large (max 20MB)")
-            }
+            RouteError::FileTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "File too large (max 4MB)"),
             RouteError::UploadNotFound => (StatusCode::NOT_FOUND, "Upload not found or expired"),
             RouteError::PendingUpload(e) => {
                 tracing::error!(error = %e, "Pending upload error");
@@ -168,7 +160,7 @@ impl IntoResponse for RouteError {
     }
 }
 
-const MAX_FILE_SIZE: i64 = 20 * 1024 * 1024;
+const MAX_FILE_SIZE: i64 = MAX_BLOB_SIZE;
 
 #[instrument(name = "attachments.init_upload", skip(state, ctx, payload), fields(project_id = %payload.project_id, user_id = %ctx.user.id))]
 async fn init_upload(
@@ -187,8 +179,7 @@ async fn init_upload(
     if let Some(existing) =
         BlobRepository::find_by_hash(state.pool(), payload.project_id, &payload.hash).await?
     {
-        let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
-        let read_url = azure.create_read_url(&existing.blob_path)?;
+        let read_url = state.blob_store().create_read_url(&existing.blob_path);
 
         return Ok(Json(InitUploadResponse {
             upload_url: read_url,
@@ -199,7 +190,6 @@ async fn init_upload(
         }));
     }
 
-    let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
     let sanitized_filename = sanitize_filename(&payload.filename);
     let blob_path = format!(
         "attachments/{}/{}_{}",
@@ -207,7 +197,7 @@ async fn init_upload(
         Uuid::new_v4(),
         sanitized_filename
     );
-    let upload = azure.create_upload_url(&blob_path)?;
+    let upload = state.blob_store().create_upload_url(&blob_path);
 
     let pending = PendingUploadRepository::create(
         state.pool(),
@@ -248,7 +238,7 @@ async fn confirm_upload(
             .map_err(|_| RouteError::AccessDenied)?;
     }
 
-    let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
+    let store = state.blob_store();
 
     let blob = if let Some(existing) =
         BlobRepository::find_by_hash(state.pool(), payload.project_id, &payload.hash).await?
@@ -261,13 +251,16 @@ async fn confirm_upload(
 
         let blob_path = &pending.blob_path;
 
-        let props = azure.get_blob_properties(blob_path).await?;
-        if props.content_length > MAX_FILE_SIZE {
-            let _ = azure.delete_blob(blob_path).await;
+        let size = store
+            .blob_size(blob_path)
+            .await?
+            .ok_or(RouteError::UploadNotFound)?;
+        if size > MAX_FILE_SIZE {
+            let _ = store.delete_blob(blob_path).await;
             return Err(RouteError::FileTooLarge);
         }
 
-        let blob_data = azure.download_blob(blob_path).await?;
+        let blob_data = store.download_blob(blob_path).await?;
         let thumbnail_result =
             ThumbnailService::generate(&blob_data, payload.content_type.as_deref())
                 .map_err(|e| RouteError::ThumbnailError(e.to_string()))?;
@@ -277,7 +270,7 @@ async fn confirm_upload(
         let (thumbnail_blob_path, width, height) = match thumbnail_result {
             Some(thumb) => {
                 let thumb_path = format!("thumbnails/{}", blob_path);
-                azure
+                store
                     .upload_blob(&thumb_path, thumb.bytes, thumb.mime_type)
                     .await?;
                 (
@@ -372,12 +365,12 @@ async fn list_issue_attachments(
         .await
         .map_err(|_| RouteError::AccessDenied)?;
 
-    let azure = state.azure_blob();
+    let store = state.blob_store();
     let attachments = AttachmentRepository::find_by_issue_id(state.pool(), issue_id)
         .await?
         .into_iter()
         .map(|a| {
-            let file_url = azure.and_then(|az| az.create_read_url(&a.blob_path).ok());
+            let file_url = Some(store.create_read_url(&a.blob_path));
             AttachmentWithUrl {
                 attachment: a,
                 file_url,
@@ -397,12 +390,12 @@ async fn list_comment_attachments(
         .await
         .map_err(|_| RouteError::AccessDenied)?;
 
-    let azure = state.azure_blob();
+    let store = state.blob_store();
     let attachments = AttachmentRepository::find_by_comment_id(state.pool(), comment_id)
         .await?
         .into_iter()
         .map(|a| {
-            let file_url = azure.and_then(|az| az.create_read_url(&a.blob_path).ok());
+            let file_url = Some(store.create_read_url(&a.blob_path));
             AttachmentWithUrl {
                 attachment: a,
                 file_url,
@@ -424,8 +417,7 @@ async fn get_attachment_file(
 
     ensure_attachment_access(&state, ctx.user.id, &attachment).await?;
 
-    let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
-    let url = azure.create_read_url(&attachment.blob_path)?;
+    let url = state.blob_store().create_read_url(&attachment.blob_path);
     Ok(Json(AttachmentUrlResponse { url }))
 }
 
@@ -444,8 +436,7 @@ async fn get_attachment_thumbnail(
     let thumbnail_path = attachment
         .thumbnail_blob_path
         .ok_or(RouteError::NoThumbnail)?;
-    let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
-    let url = azure.create_read_url(&thumbnail_path)?;
+    let url = state.blob_store().create_read_url(&thumbnail_path);
     Ok(Json(AttachmentUrlResponse { url }))
 }
 
@@ -468,12 +459,12 @@ async fn delete_attachment(
     if remaining == 0
         && let Some(blob) = BlobRepository::delete(state.pool(), blob_id).await?
     {
-        let azure = state.azure_blob().ok_or(RouteError::NotConfigured)?;
-        if let Err(e) = azure.delete_blob(&blob.blob_path).await {
+        let store = state.blob_store();
+        if let Err(e) = store.delete_blob(&blob.blob_path).await {
             tracing::warn!(error = %e, blob_path = %blob.blob_path, "Failed to delete blob");
         }
         if let Some(thumb_path) = blob.thumbnail_blob_path
-            && let Err(e) = azure.delete_blob(&thumb_path).await
+            && let Err(e) = store.delete_blob(&thumb_path).await
         {
             tracing::warn!(error = %e, blob_path = %thumb_path, "Failed to delete thumbnail");
         }

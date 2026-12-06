@@ -12,7 +12,6 @@ use tracing::{Level, Span, field};
 use crate::{AppState, auth::require_session};
 
 pub mod attachments;
-pub(crate) mod electric_proxy;
 pub(crate) mod error;
 mod export;
 mod identity;
@@ -87,7 +86,8 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .merge(oauth::public_router())
         .merge(organization_members::public_router())
-        .merge(tokens::public_router());
+        .merge(tokens::public_router())
+        .merge(crate::blob_store::public_router());
 
     let v1_protected = Router::<AppState>::new()
         .merge(identity::router())
@@ -95,7 +95,7 @@ pub fn router(state: AppState) -> Router {
         .merge(organizations::router())
         .merge(organization_members::protected_router())
         .merge(oauth::protected_router())
-        .merge(electric_proxy::router())
+        .merge(crate::shape_routes::router())
         .merge(project_statuses::router())
         .merge(tags::router())
         .merge(issue_comments::router())

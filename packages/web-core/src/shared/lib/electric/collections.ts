@@ -1,21 +1,23 @@
-import { electricCollectionOptions } from '@tanstack/electric-db-collection';
+/**
+ * Shared-board collections, kept in sync by polling the server's REST
+ * snapshot route for each shape (`shape.fallbackUrl`).
+ *
+ * This fork does not use ElectricSQL: two people sharing one board don't need
+ * a replication stream, and plain HTTP runs on any serverless host. Each
+ * collection re-fetches its rows every few seconds while the page is visible,
+ * right away when the page becomes visible again, and after every mutation.
+ * Polling pauses while the session is refreshing or signed out.
+ *
+ * (The folder keeps its `electric` name to avoid churning every import.)
+ */
 import { createCollection } from '@tanstack/react-db';
 
 import { getAuthRuntime } from '@/shared/lib/auth/runtime';
-import { getRemoteApiUrl, makeRequest } from '@/shared/lib/remoteApi';
+import { makeRequest } from '@/shared/lib/remoteApi';
 import type { MutationDefinition, ShapeDefinition } from 'shared/remote-types';
 import type { CollectionConfig, SyncError } from '@/shared/lib/electric/types';
 
-type ElectricRow = Record<string, unknown> & { [key: string]: unknown };
-
-type SourceMode = 'electric' | 'fallback';
-
-type SourceRuntime = {
-  mode: SourceMode;
-  fallbackLocked: boolean;
-  refreshers: Set<() => Promise<void>>;
-  fallbackSwitchers: Set<() => void>;
-};
+type Row = Record<string, unknown> & { [key: string]: unknown };
 
 type MutationFnParams = {
   transaction: {
@@ -31,12 +33,11 @@ type MutationFnParams = {
 type SyncParams = {
   collection: {
     isReady: () => boolean;
-    onFirstReady: (callback: () => void) => void;
   };
   begin: () => void;
   write: (message: {
     type: 'insert' | 'update' | 'delete';
-    value: ElectricRow;
+    value: Row;
     metadata?: Record<string, unknown>;
   }) => void;
   commit: () => void;
@@ -44,37 +45,18 @@ type SyncParams = {
   truncate: () => void;
 };
 
-type LoadSubsetFn = (options: unknown) => true | Promise<void>;
-type UnloadSubsetFn = (options: unknown) => void;
-
-type SyncResult =
-  | void
-  | (() => void)
-  | {
-      cleanup?: () => void;
-      loadSubset?: LoadSubsetFn;
-      unloadSubset?: UnloadSubsetFn;
-    };
-
-type NormalizedSyncResult = {
-  cleanup?: () => void;
-  loadSubset?: LoadSubsetFn;
-  unloadSubset?: UnloadSubsetFn;
-};
-
-type SyncConfigLike = {
-  sync: (syncParams: SyncParams) => SyncResult;
-  getSyncMetadata?: () => Record<string, unknown>;
-  rowUpdateMode?: 'partial' | 'full';
-};
-
 const DEFAULT_GC_TIME_MS = 5 * 60 * 1000;
-const ELECTRIC_READY_TIMEOUT_MS = 3000;
-const FALLBACK_REFRESH_INTERVAL_MS = 30 * 1000;
+const POLL_INTERVAL_MS = 5 * 1000;
 
 const collectionCache = new Map<string, ReturnType<typeof createCollection>>();
-const sourceRuntimes = new Map<string, SourceRuntime>();
-const fallbackSnapshotCache = new Map<string, ElectricRow[]>();
+/** Last rows fetched per source, so a re-created collection renders at once. */
+const snapshotCache = new Map<string, Row[]>();
+/**
+ * Refresh functions of the live collections reading each source. `fresh`
+ * means the fetch must start now, not reuse one already in flight.
+ */
+type Refresher = (fresh?: boolean) => Promise<void>;
+const sourceRefreshers = new Map<string, Set<Refresher>>();
 
 class ErrorHandler {
   private lastErrorTime = 0;
@@ -117,11 +99,11 @@ function buildUrl(baseUrl: string, params: Record<string, string>): string {
   return url;
 }
 
-function buildFallbackRequestPath(
-  fallbackUrl: string,
+function buildSnapshotRequestPath(
+  snapshotUrl: string,
   params: Record<string, string>
 ): string {
-  const path = buildUrl(fallbackUrl, params);
+  const path = buildUrl(snapshotUrl, params);
   const query = new URLSearchParams();
 
   for (const [key, value] of Object.entries(params)) {
@@ -173,79 +155,26 @@ function getRowKey(item: Record<string, unknown>): string {
     .join('-');
 }
 
-function normalizeSyncResult(result: SyncResult): NormalizedSyncResult {
-  if (!result) return {};
-  if (typeof result === 'function') {
-    return { cleanup: result };
-  }
-  return result;
-}
-
-function getOrCreateSourceRuntime(sourceKey: string): SourceRuntime {
-  const existing = sourceRuntimes.get(sourceKey);
-  if (existing) {
-    return existing;
-  }
-
-  const created: SourceRuntime = {
-    mode: 'electric',
-    fallbackLocked: false,
-    refreshers: new Set(),
-    fallbackSwitchers: new Set(),
-  };
-  sourceRuntimes.set(sourceKey, created);
-  return created;
-}
-
-function lockSourceToFallback(sourceKey: string): void {
-  const runtime = getOrCreateSourceRuntime(sourceKey);
-  if (runtime.fallbackLocked) return;
-
-  runtime.fallbackLocked = true;
-  runtime.mode = 'fallback';
-
-  const switchers = Array.from(runtime.fallbackSwitchers);
-  for (const switcher of switchers) {
-    switcher();
-  }
-}
-
-function registerFallbackSwitcher(
+function registerRefresher(
   sourceKey: string,
-  switcher: () => void
+  refresher: Refresher
 ): () => void {
-  const runtime = getOrCreateSourceRuntime(sourceKey);
-  runtime.fallbackSwitchers.add(switcher);
-
-  if (runtime.fallbackLocked) {
-    switcher();
+  let refreshers = sourceRefreshers.get(sourceKey);
+  if (!refreshers) {
+    refreshers = new Set();
+    sourceRefreshers.set(sourceKey, refreshers);
   }
-
+  refreshers.add(refresher);
   return () => {
-    runtime.fallbackSwitchers.delete(switcher);
+    refreshers.delete(refresher);
   };
 }
 
-function registerFallbackRefresher(
-  sourceKey: string,
-  refresher: () => Promise<void>
-): () => void {
-  const runtime = getOrCreateSourceRuntime(sourceKey);
-  runtime.refreshers.add(refresher);
-  return () => {
-    runtime.refreshers.delete(refresher);
-  };
-}
-
-function invalidateFallbackCache(sourceKey: string): void {
-  fallbackSnapshotCache.delete(sourceKey);
-}
-
-function refreshFallbackSource(sourceKey: string): void {
-  const runtime = getOrCreateSourceRuntime(sourceKey);
-  for (const refresher of runtime.refreshers) {
-    void refresher();
-  }
+/** Re-fetch a source now, in every collection that reads it. */
+async function refreshSource(sourceKey: string): Promise<void> {
+  snapshotCache.delete(sourceKey);
+  const refreshers = Array.from(sourceRefreshers.get(sourceKey) ?? []);
+  await Promise.all(refreshers.map((refresh) => refresh(true)));
 }
 
 function isAbortError(error: unknown): boolean {
@@ -254,28 +183,6 @@ function isAbortError(error: unknown): boolean {
 
 function isPageVisible(): boolean {
   return document.visibilityState === 'visible';
-}
-
-function isCancelledErrorMessage(message?: string): boolean {
-  if (!message) return false;
-  return /\bcancell?ed\b/i.test(message);
-}
-
-function isTransientElectricFailure(error: unknown): boolean {
-  if (isAbortError(error)) return true;
-  if (!isPageVisible()) return true;
-
-  const message = error instanceof Error ? error.message : String(error);
-  return isCancelledErrorMessage(message);
-}
-
-function isTransientElectricShapeError(error: {
-  name?: string;
-  message?: string;
-}): boolean {
-  if (error.name === 'AbortError') return true;
-  if (!isPageVisible()) return true;
-  return isCancelledErrorMessage(error.message);
 }
 
 function createErrorReporter(
@@ -293,131 +200,60 @@ function createErrorReporter(
   };
 }
 
-function createErrorHandlingFetch(args: {
-  onError: (error: SyncError) => void;
-  onElectricUnavailable: () => void;
-  isPaused: () => boolean;
-}) {
-  return async (
-    input: RequestInfo | URL,
-    init?: RequestInit
-  ): Promise<Response> => {
-    if (args.isPaused()) {
-      throw new DOMException(
-        'Shape request aborted: not authenticated',
-        'AbortError'
-      );
-    }
-
-    try {
-      return await fetch(input, init);
-    } catch (error) {
-      if (isTransientElectricFailure(error)) {
-        throw error;
-      }
-
-      const message = error instanceof Error ? error.message : 'Network error';
-      args.onError({ message });
-      args.onElectricUnavailable();
-      throw error;
-    }
-  };
-}
-
-function createElectricShapeOptions(args: {
-  shape: ShapeDefinition<unknown>;
-  params: Record<string, string>;
-  reportError: (error: SyncError) => void;
-  onElectricUnavailable: () => void;
-}) {
-  const authRuntime = getAuthRuntime();
-  let isPaused = false;
-
-  authRuntime.registerShape({
-    pause: () => {
-      isPaused = true;
-    },
-    resume: () => {
-      isPaused = false;
-    },
-  });
-
-  const url = buildUrl(args.shape.url, args.params);
-
-  return {
-    url: `${getRemoteApiUrl()}${url}`,
-    params: args.params,
-    headers: {
-      Authorization: async () => {
-        const token = await authRuntime.getToken();
-        if (!token) {
-          isPaused = true;
-          return '';
-        }
-        return `Bearer ${token}`;
-      },
-    },
-    parser: {
-      timestamptz: (value: string) => value,
-    },
-    fetchClient: createErrorHandlingFetch({
-      onError: args.reportError,
-      onElectricUnavailable: args.onElectricUnavailable,
-      isPaused: () => isPaused,
-    }),
-    onError: (error: { status?: number; message?: string; name?: string }) => {
-      if (isPaused) return;
-      if (isTransientElectricShapeError(error)) return;
-
-      const status = error.status;
-      const message = error.message || String(error);
-
-      if (status === 401) {
-        authRuntime.triggerRefresh().catch(() => {
-          args.reportError({ status, message });
-        });
-        return;
-      }
-
-      args.reportError({ status, message });
-
-      if (status === undefined || status >= 500) {
-        args.onElectricUnavailable();
-      }
-    },
-  };
-}
-
-function applySnapshot(syncParams: SyncParams, rows: ElectricRow[]): void {
-  syncParams.begin();
-  syncParams.truncate();
-
+/**
+ * Write a snapshot as the difference from the rows applied last time.
+ *
+ * This avoids `truncate()`: TanStack DB keeps optimistic rows across a
+ * truncate, so a row inserted locally would stay on its optimistic copy
+ * instead of the server's after every poll.
+ */
+function applySnapshot(
+  syncParams: SyncParams,
+  rows: Row[],
+  applied: Map<string, { row: Row; json: string }>
+): void {
+  const next = new Map<string, { row: Row; json: string }>();
   for (const row of rows) {
-    syncParams.write({
-      type: 'insert',
-      value: row,
-      metadata: {},
-    });
+    next.set(getRowKey(row), { row, json: JSON.stringify(row) });
+  }
+
+  syncParams.begin();
+
+  for (const [key, previous] of applied) {
+    if (!next.has(key)) {
+      syncParams.write({ type: 'delete', value: previous.row, metadata: {} });
+    }
+  }
+
+  for (const [key, current] of next) {
+    const previous = applied.get(key);
+    if (!previous) {
+      syncParams.write({ type: 'insert', value: current.row, metadata: {} });
+    } else if (previous.json !== current.json) {
+      syncParams.write({ type: 'update', value: current.row, metadata: {} });
+    }
   }
 
   syncParams.commit();
   syncParams.markReady();
+
+  applied.clear();
+  for (const [key, value] of next) {
+    applied.set(key, value);
+  }
 }
 
-function extractFallbackRows(
-  payload: unknown,
-  table: string
-): Array<ElectricRow> {
+function extractRows(payload: unknown, table: string): Array<Row> {
   if (!payload || typeof payload !== 'object') {
-    throw new Error(`Fallback response for "${table}" is not an object`);
+    throw new Error(`Response for "${table}" is not an object`);
   }
 
   const rows = (payload as Record<string, unknown>)[table];
   if (!Array.isArray(rows)) {
-    throw new Error(`Fallback response missing "${table}" array`);
+    throw new Error(`Response missing "${table}" array`);
   }
 
-  return rows as Array<ElectricRow>;
+  return rows as Array<Row>;
 }
 
 async function parseResponseError(
@@ -435,233 +271,156 @@ async function parseResponseError(
   }
 }
 
-function createFallbackSync(args: {
+function createPollingSync(args: {
   sourceKey: string;
   shape: ShapeDefinition<unknown>;
   params: Record<string, string>;
   reportError: (error: SyncError) => void;
 }) {
-  return (syncParams: SyncParams): SyncResult => {
-    const runtime = getOrCreateSourceRuntime(args.sourceKey);
-    runtime.mode = 'fallback';
-    runtime.fallbackLocked = true;
-
+  return (syncParams: SyncParams) => {
     let isCleanedUp = false;
-    let refreshPromise: Promise<void> | null = null;
+    let isPaused = false;
+    let inFlight: Promise<void> | null = null;
+    /** Rows this collection's synced state holds, by key. */
+    const applied = new Map<string, { row: Row; json: string }>();
 
-    const refreshNow = async () => {
-      if (refreshPromise) {
-        return refreshPromise;
-      }
+    const fetchOnce = async () => {
+      try {
+        const response = await makeRequest(
+          buildSnapshotRequestPath(args.shape.fallbackUrl, args.params),
+          { method: 'GET', cache: 'no-store' }
+        );
 
-      refreshPromise = (async () => {
-        try {
-          const response = await makeRequest(
-            buildFallbackRequestPath(args.shape.fallbackUrl, args.params),
-            { method: 'GET', cache: 'no-store' }
+        if (!response.ok) {
+          const message = await parseResponseError(
+            response,
+            `Failed to fetch ${args.shape.table}`
           );
-
-          if (!response.ok) {
-            const message = await parseResponseError(
-              response,
-              `Failed to fetch fallback ${args.shape.table}`
-            );
-            throw new Error(message);
-          }
-
-          const payload = (await response.json()) as unknown;
-          const rows = extractFallbackRows(payload, args.shape.table);
-          fallbackSnapshotCache.set(args.sourceKey, rows);
-
-          if (!isCleanedUp) {
-            applySnapshot(syncParams, rows);
-          }
-        } catch (error) {
-          if (isAbortError(error)) return;
-
-          const message =
-            error instanceof Error ? error.message : 'Fallback fetch failed';
-          args.reportError({ message });
-
-          if (!isCleanedUp && !syncParams.collection.isReady()) {
-            syncParams.markReady();
-          }
-        } finally {
-          refreshPromise = null;
+          throw new Error(message);
         }
-      })();
 
-      return refreshPromise;
+        const payload = (await response.json()) as unknown;
+        const rows = extractRows(payload, args.shape.table);
+        snapshotCache.set(args.sourceKey, rows);
+
+        if (!isCleanedUp) {
+          applySnapshot(syncParams, rows, applied);
+        }
+      } catch (error) {
+        if (isAbortError(error)) return;
+
+        const message = error instanceof Error ? error.message : 'Fetch failed';
+        args.reportError({ message });
+
+        if (!isCleanedUp && !syncParams.collection.isReady()) {
+          syncParams.markReady();
+        }
+      }
     };
 
-    const unregisterRefresher = registerFallbackRefresher(
-      args.sourceKey,
-      refreshNow
-    );
+    const refreshNow: Refresher = async (fresh = false) => {
+      if (isPaused) {
+        return;
+      }
+      if (inFlight) {
+        if (!fresh) {
+          return inFlight;
+        }
+        // Results of a fetch that began before a write may be stale.
+        await inFlight;
+        if (inFlight) {
+          // Started after the one we waited on, so after the write too.
+          return inFlight;
+        }
+      }
 
-    const cachedRows = fallbackSnapshotCache.get(args.sourceKey);
+      inFlight = fetchOnce().finally(() => {
+        inFlight = null;
+      });
+      return inFlight;
+    };
+
+    const unregisterRefresher = registerRefresher(args.sourceKey, refreshNow);
+    const unregisterPausable = getAuthRuntime().registerShape({
+      pause: () => {
+        isPaused = true;
+      },
+      resume: () => {
+        isPaused = false;
+        void refreshNow();
+      },
+    });
+
+    const cachedRows = snapshotCache.get(args.sourceKey);
     if (cachedRows) {
-      applySnapshot(syncParams, cachedRows);
+      applySnapshot(syncParams, cachedRows, applied);
     }
 
     void refreshNow();
 
     const intervalId = globalThis.setInterval(() => {
-      void refreshNow();
-    }, FALLBACK_REFRESH_INTERVAL_MS);
+      if (isPageVisible()) {
+        void refreshNow();
+      }
+    }, POLL_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (isPageVisible()) {
+        void refreshNow();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return {
       cleanup: () => {
         isCleanedUp = true;
         globalThis.clearInterval(intervalId);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         unregisterRefresher();
+        unregisterPausable();
       },
-      loadSubset: () => true,
+      loadSubset: () => true as const,
     };
   };
 }
 
-function createHybridSync(args: {
-  sourceKey: string;
-  shape: ShapeDefinition<unknown>;
-  params: Record<string, string>;
-  reportError: (error: SyncError) => void;
-  electricSync: SyncConfigLike['sync'];
-}) {
-  const fallbackSync = createFallbackSync({
-    sourceKey: args.sourceKey,
-    shape: args.shape,
-    params: args.params,
-    reportError: args.reportError,
-  });
-
-  return (syncParams: SyncParams): SyncResult => {
-    const runtime = getOrCreateSourceRuntime(args.sourceKey);
-    if (runtime.fallbackLocked) {
-      return fallbackSync(syncParams);
-    }
-
-    runtime.mode = 'electric';
-
-    let isCleanedUp = false;
-    let usingFallback = false;
-    let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
-
-    let activeSync = normalizeSyncResult(args.electricSync(syncParams));
-
-    const switchToFallback = () => {
-      if (isCleanedUp || usingFallback) return;
-      usingFallback = true;
-
-      activeSync.cleanup?.();
-      activeSync = normalizeSyncResult(fallbackSync(syncParams));
-    };
-
-    const unregisterSwitcher = registerFallbackSwitcher(
-      args.sourceKey,
-      switchToFallback
-    );
-
-    const scheduleReadyTimeout = () => {
-      timeoutId = globalThis.setTimeout(() => {
-        if (isCleanedUp || usingFallback || syncParams.collection.isReady()) {
-          return;
-        }
-
-        if (!isPageVisible()) {
-          scheduleReadyTimeout();
-          return;
-        }
-
-        args.reportError({
-          message: `Electric sync timed out after ${ELECTRIC_READY_TIMEOUT_MS}ms, switching to fallback`,
-        });
-        lockSourceToFallback(args.sourceKey);
-      }, ELECTRIC_READY_TIMEOUT_MS);
-    };
-
-    scheduleReadyTimeout();
-
-    syncParams.collection.onFirstReady(() => {
-      if (!usingFallback) {
-        if (timeoutId) {
-          globalThis.clearTimeout(timeoutId);
-        }
-      }
-    });
-
-    return {
-      cleanup: () => {
-        isCleanedUp = true;
-        if (timeoutId) {
-          globalThis.clearTimeout(timeoutId);
-        }
-        unregisterSwitcher();
-        activeSync.cleanup?.();
-      },
-      loadSubset: (options: unknown) =>
-        activeSync.loadSubset ? activeSync.loadSubset(options) : true,
-      unloadSubset: (options: unknown) => {
-        activeSync.unloadSubset?.(options);
-      },
-    };
-  };
+async function sendMutation(
+  url: string,
+  init: RequestInit,
+  failureMessage: string
+): Promise<void> {
+  const response = await makeRequest(url, init);
+  if (!response.ok) {
+    throw new Error(await parseResponseError(response, failureMessage));
+  }
 }
 
-function isSourceFallbackLocked(sourceKey: string): boolean {
-  const runtime = getOrCreateSourceRuntime(sourceKey);
-  return runtime.fallbackLocked;
-}
-
-function maybeRefreshFallbackAfterMutation(sourceKey: string): void {
-  if (!isSourceFallbackLocked(sourceKey)) return;
-  invalidateFallbackCache(sourceKey);
-  refreshFallbackSource(sourceKey);
-}
-
+/**
+ * Each handler sends the change, then waits for a fresh snapshot, so the
+ * optimistic row is replaced by the saved one without a flicker.
+ */
 function buildMutationHandlers(
   mutation: MutationDefinition<unknown, unknown, unknown>,
   sourceKey: string
 ) {
   return {
-    onInsert: async ({
-      transaction,
-    }: MutationFnParams): Promise<{ txid: number[] } | void> => {
-      const txids = await Promise.all(
-        transaction.mutations.map(async (mutationItem) => {
-          const data = mutationItem.modified as Record<string, unknown>;
-          const response = await makeRequest(mutation.url, {
-            method: 'POST',
-            body: JSON.stringify(data),
-          });
-
-          if (!response.ok) {
-            const message = await parseResponseError(
-              response,
-              `Failed to create ${mutation.name}`
-            );
-            throw new Error(message);
-          }
-
-          const result = (await response.json()) as { txid: number };
-          return result.txid;
-        })
+    onInsert: async ({ transaction }: MutationFnParams): Promise<void> => {
+      await Promise.all(
+        transaction.mutations.map((mutationItem) =>
+          sendMutation(
+            mutation.url,
+            {
+              method: 'POST',
+              body: JSON.stringify(mutationItem.modified),
+            },
+            `Failed to create ${mutation.name}`
+          )
+        )
       );
-
-      maybeRefreshFallbackAfterMutation(sourceKey);
-
-      if (isSourceFallbackLocked(sourceKey)) {
-        return;
-      }
-
-      return { txid: txids };
+      await refreshSource(sourceKey);
     },
 
-    onUpdate: async ({
-      transaction,
-    }: MutationFnParams): Promise<{ txid: number[] } | void> => {
-      let txids: number[] = [];
-
+    onUpdate: async ({ transaction }: MutationFnParams): Promise<void> => {
       if (transaction.mutations.length > 1) {
         const updates = transaction.mutations.map((mutationItem) => {
           if (!mutationItem.key) {
@@ -674,93 +433,43 @@ function buildMutationHandlers(
           };
         });
 
-        const response = await makeRequest(`${mutation.url}/bulk`, {
-          method: 'POST',
-          body: JSON.stringify({ updates }),
-        });
-
-        if (!response.ok) {
-          const message = await parseResponseError(
-            response,
-            `Failed to bulk update ${mutation.name}`
-          );
-          throw new Error(message);
-        }
-
-        const result = (await response.json()) as { txid: number };
-        txids = [result.txid];
+        await sendMutation(
+          `${mutation.url}/bulk`,
+          { method: 'POST', body: JSON.stringify({ updates }) },
+          `Failed to bulk update ${mutation.name}`
+        );
       } else {
         const mutationItem = transaction.mutations[0];
         if (!mutationItem?.key) {
           throw new Error(`Failed to update ${mutation.name}: missing key`);
         }
 
-        const response = await makeRequest(
+        await sendMutation(
           `${mutation.url}/${mutationItem.key}`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify(mutationItem.changes),
-          }
+          { method: 'PATCH', body: JSON.stringify(mutationItem.changes) },
+          `Failed to update ${mutation.name}`
         );
-
-        if (!response.ok) {
-          const message = await parseResponseError(
-            response,
-            `Failed to update ${mutation.name}`
-          );
-          throw new Error(message);
-        }
-
-        const result = (await response.json()) as { txid: number };
-        txids = [result.txid];
       }
 
-      maybeRefreshFallbackAfterMutation(sourceKey);
-
-      if (isSourceFallbackLocked(sourceKey)) {
-        return;
-      }
-
-      return { txid: txids };
+      await refreshSource(sourceKey);
     },
 
-    onDelete: async ({
-      transaction,
-    }: MutationFnParams): Promise<{ txid: number[] } | void> => {
-      const txids = await Promise.all(
-        transaction.mutations.map(async (mutationItem) => {
-          const response = await makeRequest(
+    onDelete: async ({ transaction }: MutationFnParams): Promise<void> => {
+      await Promise.all(
+        transaction.mutations.map((mutationItem) =>
+          sendMutation(
             `${mutation.url}/${mutationItem.key}`,
-            {
-              method: 'DELETE',
-            }
-          );
-
-          if (!response.ok) {
-            const message = await parseResponseError(
-              response,
-              `Failed to delete ${mutation.name}`
-            );
-            throw new Error(message);
-          }
-
-          const result = (await response.json()) as { txid: number };
-          return result.txid;
-        })
+            { method: 'DELETE' },
+            `Failed to delete ${mutation.name}`
+          )
+        )
       );
-
-      maybeRefreshFallbackAfterMutation(sourceKey);
-
-      if (isSourceFallbackLocked(sourceKey)) {
-        return;
-      }
-
-      return { txid: txids };
+      await refreshSource(sourceKey);
     },
   };
 }
 
-export function createShapeCollection<TRow extends ElectricRow>(
+export function createShapeCollection<TRow extends Row>(
   shape: ShapeDefinition<TRow>,
   params: Record<string, string>,
   config?: CollectionConfig,
@@ -776,46 +485,27 @@ export function createShapeCollection<TRow extends ElectricRow>(
   }
 
   const reportError = createErrorReporter(config);
-  const onElectricUnavailable = () => lockSourceToFallback(sourceKey);
-
-  const shapeOptions = createElectricShapeOptions({
-    shape,
-    params,
-    reportError,
-    onElectricUnavailable,
-  });
 
   const mutationHandlers = mutation
     ? buildMutationHandlers(mutation, sourceKey)
     : {};
 
-  const electricOptions = electricCollectionOptions({
+  const collection = createCollection({
     id: collectionId,
-    shapeOptions: shapeOptions as never,
-    getKey: (item: ElectricRow) => getRowKey(item),
+    getKey: (item: Row) => getRowKey(item),
     gcTime: DEFAULT_GC_TIME_MS,
-    ...mutationHandlers,
-  } as never);
-
-  const electricSyncConfig = electricOptions.sync as unknown as SyncConfigLike;
-
-  const collectionOptions = {
-    ...electricOptions,
     sync: {
-      ...electricSyncConfig,
-      sync: createHybridSync({
+      sync: createPollingSync({
         sourceKey,
         shape,
         params,
         reportError,
-        electricSync: electricSyncConfig.sync,
       }),
     },
+    ...mutationHandlers,
+  } as never) as unknown as ReturnType<typeof createCollection> & {
+    __rowType?: TRow;
   };
-
-  const collection = createCollection(
-    collectionOptions as never
-  ) as unknown as ReturnType<typeof createCollection> & { __rowType?: TRow };
 
   collectionCache.set(collectionId, collection);
   return collection;

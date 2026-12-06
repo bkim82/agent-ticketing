@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use crate::{
     auth::{JwtService, OAuthHandoffService, OAuthTokenValidator, ProviderRegistry},
-    azure_blob::AzureBlobService,
+    blob_store::BlobStore,
     config::RemoteServerConfig,
     mail::Mailer,
 };
@@ -19,7 +19,7 @@ pub struct AppState {
     pub http_client: reqwest::Client,
     handoff: Arc<OAuthHandoffService>,
     oauth_token_validator: Arc<OAuthTokenValidator>,
-    azure_blob: Option<AzureBlobService>,
+    blob_store: BlobStore,
 }
 
 impl AppState {
@@ -33,7 +33,7 @@ impl AppState {
         mailer: Arc<dyn Mailer>,
         server_public_base_url: String,
         http_client: reqwest::Client,
-        azure_blob: Option<AzureBlobService>,
+        blob_store: BlobStore,
     ) -> Self {
         Self {
             pool,
@@ -44,7 +44,7 @@ impl AppState {
             http_client,
             handoff,
             oauth_token_validator,
-            azure_blob,
+            blob_store,
         }
     }
 
@@ -72,7 +72,7 @@ impl AppState {
         Arc::clone(&self.oauth_token_validator)
     }
 
-    pub fn azure_blob(&self) -> Option<&AzureBlobService> {
-        self.azure_blob.as_ref()
+    pub fn blob_store(&self) -> &BlobStore {
+        &self.blob_store
     }
 }

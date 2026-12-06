@@ -177,10 +177,10 @@ export async function computeFileHash(file: File): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Utility: Upload to Azure Blob Storage with progress
+// Utility: Upload a file to its signed upload URL, with progress
 // ---------------------------------------------------------------------------
 
-export function uploadToAzure(
+export function uploadToBlobStore(
   uploadUrl: string,
   file: File,
   onProgress?: (pct: number) => void
@@ -188,7 +188,6 @@ export function uploadToAzure(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', uploadUrl, true);
-    xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
     xhr.setRequestHeader('Content-Type', file.type);
 
     if (onProgress) {
@@ -205,14 +204,14 @@ export function uploadToAzure(
       } else {
         reject(
           new Error(
-            `Azure upload failed with status ${xhr.status}: ${xhr.statusText}`
+            `Upload failed with status ${xhr.status}: ${xhr.statusText}`
           )
         );
       }
     };
 
     xhr.onerror = () => {
-      reject(new Error('Azure upload failed: network error'));
+      reject(new Error('Upload failed: network error'));
     };
 
     xhr.send(file);
