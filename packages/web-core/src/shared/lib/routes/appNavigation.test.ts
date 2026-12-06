@@ -25,8 +25,6 @@ describe('isDestinationAvailable', () => {
         noCloud
       )
     ).toBe(false);
-    expect(isDestinationAvailable({ kind: 'export' }, noCloud)).toBe(false);
-    expect(isDestinationAvailable({ kind: 'export' }, cloud)).toBe(true);
   });
 
   it('never opens another machine', () => {

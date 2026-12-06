@@ -27,7 +27,6 @@ services:
         FEATURES: ${FEATURES:-}
         POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
         POSTHOG_API_ENDPOINT: ${POSTHOG_API_ENDPOINT:-}
-        SENTRY_DSN_REMOTE: ${SENTRY_DSN_REMOTE:-}
         VITE_PUBLIC_REACT_VIRTUOSO_LICENSE_KEY: ${VITE_PUBLIC_REACT_VIRTUOSO_LICENSE_KEY:-}
       ssh:
         - default
@@ -43,7 +42,9 @@ services:
       SERVER_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
       VIBEKANBAN_REMOTE_JWT_SECRET: ${VIBEKANBAN_REMOTE_JWT_SECRET:?set in .env.remote}
 
-      # Auth 
+      # Auth
+      # Comma-separated emails allowed to sign in (required).
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:?set in .env.remote}
       # Configure at least one OAuth provider, or set self-host local auth credentials.
       GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
       GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
@@ -52,12 +53,6 @@ services:
       # Self-hosted local auth 
       SELF_HOST_LOCAL_AUTH_EMAIL: ${SELF_HOST_LOCAL_AUTH_EMAIL:-}
       SELF_HOST_LOCAL_AUTH_PASSWORD: ${SELF_HOST_LOCAL_AUTH_PASSWORD:-}
-
-      # Email / notifications (optional)
-      LOOPS_EMAIL_API_KEY: ${LOOPS_EMAIL_API_KEY:-}
-      # Loops transactional email template IDs (override with your own Loops account templates)
-      LOOPS_INVITE_TEMPLATE_ID: ${LOOPS_INVITE_TEMPLATE_ID:-cmhvy2wgs3s13z70i1pxakij9}
-      DIGEST_ENABLED: ${DIGEST_ENABLED:-false}
 
     ports:
       - "${REMOTE_SERVER_PORTS:-127.0.0.1:3000:8081}"

@@ -102,8 +102,7 @@ function RootLayout() {
   const appNavigation = remoteFallbackAppNavigation;
   const isStandaloneRoute =
     location.pathname.startsWith("/account") ||
-    location.pathname.startsWith("/login") ||
-    location.pathname.startsWith("/invitations");
+    location.pathname.startsWith("/login");
   const destination = resolveRemoteDestinationFromPath(location.pathname);
   const isWorkspaceProviderRoute =
     isProjectDestination(destination) || isWorkspacesDestination(destination);

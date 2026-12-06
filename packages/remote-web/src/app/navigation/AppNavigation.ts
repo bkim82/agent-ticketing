@@ -29,8 +29,6 @@ export function resolveRemoteDestinationFromPath(
   switch (foundRoute.id as RemoteRouteId) {
     case "/":
       return { kind: "root" };
-    case "/export":
-      return { kind: "export" };
     case "/projects/$projectId": {
       const projectId = getPathParam(routeParams, "projectId");
       return projectId ? { kind: "project", projectId } : null;
@@ -65,8 +63,6 @@ function destinationToRemoteTarget(destination: AppDestination) {
       return { to: "/" } as const;
     case "workspace-vscode":
       return { to: "/" } as const;
-    case "export":
-      return { to: "/export" } as const;
     case "project":
       return {
         to: "/projects/$projectId",
@@ -125,7 +121,6 @@ function createRemoteFallbackAppNavigation(): AppNavigation {
       navigateTo({ kind: "workspace", workspaceId }, transition),
     goToWorkspaceVsCode: (workspaceId, transition) =>
       navigateTo({ kind: "workspace-vscode", workspaceId }, transition),
-    goToExport: (transition) => navigateTo({ kind: "export" }, transition),
     goToProject: (projectId, transition) =>
       navigateTo({ kind: "project", projectId }, transition),
     goToProjectIssue: (projectId, issueId, transition) =>

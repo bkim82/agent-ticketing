@@ -114,8 +114,40 @@ impl LocalAuthConfig {
     }
 }
 
+/// Emails allowed to sign in (`ALLOWED_EMAILS`, comma separated). Anyone
+/// else is turned away at login, and existing sessions stop working once an
+/// email is removed.
+#[derive(Debug, Clone)]
+pub struct AllowedEmails(Vec<String>);
+
+impl AllowedEmails {
+    fn from_env() -> Result<Self, ConfigError> {
+        let raw = env::var("ALLOWED_EMAILS").unwrap_or_default();
+        let emails = Self::parse(&raw);
+        if emails.0.is_empty() {
+            return Err(ConfigError::MissingVar("ALLOWED_EMAILS"));
+        }
+        Ok(emails)
+    }
+
+    pub fn parse(raw: &str) -> Self {
+        Self(
+            raw.split(',')
+                .map(|email| email.trim().to_lowercase())
+                .filter(|email| !email.is_empty())
+                .collect(),
+        )
+    }
+
+    pub fn contains(&self, email: &str) -> bool {
+        let email = email.trim().to_lowercase();
+        self.0.contains(&email)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
+    allowed_emails: AllowedEmails,
     github: Option<OAuthProviderConfig>,
     google: Option<OAuthProviderConfig>,
     local: Option<LocalAuthConfig>,
@@ -155,6 +187,12 @@ impl AuthConfig {
         };
 
         let local = LocalAuthConfig::from_env()?;
+        let allowed_emails = AllowedEmails::from_env()?;
+        if let Some(local) = &local
+            && !allowed_emails.contains(local.email())
+        {
+            return Err(ConfigError::InvalidVar("SELF_HOST_LOCAL_AUTH_EMAIL"));
+        }
 
         if github.is_none() && google.is_none() && local.is_none() {
             return Err(ConfigError::NoOAuthProviders);
@@ -164,12 +202,17 @@ impl AuthConfig {
             env::var("SERVER_PUBLIC_BASE_URL").unwrap_or_else(|_| "http://localhost:8081".into());
 
         Ok(Self {
+            allowed_emails,
             github,
             google,
             local,
             jwt_secret,
             public_base_url,
         })
+    }
+
+    pub fn allowed_emails(&self) -> &AllowedEmails {
+        &self.allowed_emails
     }
 
     pub fn github(&self) -> Option<&OAuthProviderConfig> {
@@ -203,4 +246,18 @@ fn validate_jwt_secret(secret: &str) -> Result<(), ConfigError> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AllowedEmails;
+
+    #[test]
+    fn allowlist_ignores_case_and_spaces() {
+        let allowed = AllowedEmails::parse(" Me@Example.com , friend@example.com,,");
+        assert!(allowed.contains("me@example.com"));
+        assert!(allowed.contains("FRIEND@example.com "));
+        assert!(!allowed.contains("someone@example.com"));
+        assert!(!AllowedEmails::parse("").contains(""));
+    }
 }

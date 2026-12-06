@@ -33,8 +33,6 @@ function resolveLocalDestinationFromPath(path: string): AppDestination | null {
       return { kind: 'onboarding-sign-in' };
     case '/_app/workspaces':
       return { kind: 'workspaces' };
-    case '/_app/export':
-      return { kind: 'export' };
     case '/_app/workspaces_/create':
       return { kind: 'workspaces-create' };
     case '/_app/workspaces_/$workspaceId': {
@@ -120,8 +118,6 @@ function destinationToLocalTarget(destination: AppDestination) {
         to: '/workspaces/$workspaceId/vscode',
         params: { workspaceId: destination.workspaceId },
       } as const;
-    case 'export':
-      return { to: '/export' } as const;
     case 'project':
       return {
         to: '/projects/$projectId',
@@ -192,7 +188,6 @@ export function createLocalAppNavigation(): AppNavigation {
       navigateTo({ kind: 'workspace', workspaceId }, transition),
     goToWorkspaceVsCode: (workspaceId, transition) =>
       navigateTo({ kind: 'workspace-vscode', workspaceId }, transition),
-    goToExport: (transition) => navigateTo({ kind: 'export' }, transition),
     goToProject: (projectId, transition) =>
       navigateTo({ kind: 'project', projectId }, transition),
     goToProjectIssue: (projectId, issueId, transition) =>

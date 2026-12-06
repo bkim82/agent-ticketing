@@ -1,10 +1,7 @@
 pub mod attachments;
 pub mod auth;
 pub mod blobs;
-pub mod digest;
-pub mod export;
 pub mod identity_errors;
-pub mod invitations;
 pub mod issue_assignees;
 pub mod issue_comment_reactions;
 pub mod issue_comments;

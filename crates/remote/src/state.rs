@@ -6,7 +6,6 @@ use crate::{
     auth::{JwtService, OAuthHandoffService, OAuthTokenValidator, ProviderRegistry},
     blob_store::BlobStore,
     config::RemoteServerConfig,
-    mail::Mailer,
 };
 
 #[derive(Clone)]
@@ -14,34 +13,24 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: RemoteServerConfig,
     pub jwt: Arc<JwtService>,
-    pub mailer: Arc<dyn Mailer>,
-    pub server_public_base_url: String,
-    pub http_client: reqwest::Client,
     handoff: Arc<OAuthHandoffService>,
     oauth_token_validator: Arc<OAuthTokenValidator>,
     blob_store: BlobStore,
 }
 
 impl AppState {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         pool: PgPool,
         config: RemoteServerConfig,
         jwt: Arc<JwtService>,
         handoff: Arc<OAuthHandoffService>,
         oauth_token_validator: Arc<OAuthTokenValidator>,
-        mailer: Arc<dyn Mailer>,
-        server_public_base_url: String,
-        http_client: reqwest::Client,
         blob_store: BlobStore,
     ) -> Self {
         Self {
             pool,
             config,
             jwt,
-            mailer,
-            server_public_base_url,
-            http_client,
             handoff,
             oauth_token_validator,
             blob_store,

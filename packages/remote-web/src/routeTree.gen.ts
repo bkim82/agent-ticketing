@@ -11,15 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
-import { Route as ExportRouteImport } from './routes/export'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as AccountCompleteRouteImport } from './routes/account_.complete'
 import { Route as LoginCompleteRouteImport } from './routes/login_.complete'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as AccountOrganizationsOrgIdRouteImport } from './routes/account_.organizations.$orgId'
-import { Route as InvitationsTokenAcceptRouteImport } from './routes/invitations.$token.accept'
-import { Route as InvitationsTokenCompleteRouteImport } from './routes/invitations.$token.complete'
 import { Route as ProjectsProjectIdIssuesIssueIdRouteImport } from './routes/projects.$projectId_.issues.$issueId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -30,11 +27,6 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ExportRoute = ExportRouteImport.update({
-  id: '/export',
-  path: '/export',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -68,17 +60,6 @@ const AccountOrganizationsOrgIdRoute =
     path: '/account/organizations/$orgId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const InvitationsTokenAcceptRoute = InvitationsTokenAcceptRouteImport.update({
-  id: '/invitations/$token/accept',
-  path: '/invitations/$token/accept',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InvitationsTokenCompleteRoute =
-  InvitationsTokenCompleteRouteImport.update({
-    id: '/invitations/$token/complete',
-    path: '/invitations/$token/complete',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ProjectsProjectIdIssuesIssueIdRoute =
   ProjectsProjectIdIssuesIssueIdRouteImport.update({
     id: '/projects/$projectId_/issues/$issueId',
@@ -89,44 +70,35 @@ const ProjectsProjectIdIssuesIssueIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
-  '/export': typeof ExportRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
   '/account/complete': typeof AccountCompleteRoute
   '/login/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
-  '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
   '/projects/$projectId/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
-  '/export': typeof ExportRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
   '/account/complete': typeof AccountCompleteRoute
   '/login/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
-  '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
   '/projects/$projectId/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
-  '/export': typeof ExportRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
   '/account_/complete': typeof AccountCompleteRoute
   '/login_/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account_/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
-  '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
   '/projects/$projectId_/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
 }
 export interface FileRouteTypes {
@@ -134,58 +106,46 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
-    | '/export'
     | '/login'
     | '/notifications'
     | '/account/complete'
     | '/login/complete'
     | '/projects/$projectId'
     | '/account/organizations/$orgId'
-    | '/invitations/$token/accept'
-    | '/invitations/$token/complete'
     | '/projects/$projectId/issues/$issueId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/account'
-    | '/export'
     | '/login'
     | '/notifications'
     | '/account/complete'
     | '/login/complete'
     | '/projects/$projectId'
     | '/account/organizations/$orgId'
-    | '/invitations/$token/accept'
-    | '/invitations/$token/complete'
     | '/projects/$projectId/issues/$issueId'
   id:
     | '__root__'
     | '/'
     | '/account'
-    | '/export'
     | '/login'
     | '/notifications'
     | '/account_/complete'
     | '/login_/complete'
     | '/projects/$projectId'
     | '/account_/organizations/$orgId'
-    | '/invitations/$token/accept'
-    | '/invitations/$token/complete'
     | '/projects/$projectId_/issues/$issueId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
-  ExportRoute: typeof ExportRoute
   LoginRoute: typeof LoginRoute
   NotificationsRoute: typeof NotificationsRoute
   AccountCompleteRoute: typeof AccountCompleteRoute
   LoginCompleteRoute: typeof LoginCompleteRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   AccountOrganizationsOrgIdRoute: typeof AccountOrganizationsOrgIdRoute
-  InvitationsTokenAcceptRoute: typeof InvitationsTokenAcceptRoute
-  InvitationsTokenCompleteRoute: typeof InvitationsTokenCompleteRoute
   ProjectsProjectIdIssuesIssueIdRoute: typeof ProjectsProjectIdIssuesIssueIdRoute
 }
 
@@ -203,13 +163,6 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/export': {
-      id: '/export'
-      path: '/export'
-      fullPath: '/export'
-      preLoaderRoute: typeof ExportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -254,20 +207,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountOrganizationsOrgIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/invitations/$token/accept': {
-      id: '/invitations/$token/accept'
-      path: '/invitations/$token/accept'
-      fullPath: '/invitations/$token/accept'
-      preLoaderRoute: typeof InvitationsTokenAcceptRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/invitations/$token/complete': {
-      id: '/invitations/$token/complete'
-      path: '/invitations/$token/complete'
-      fullPath: '/invitations/$token/complete'
-      preLoaderRoute: typeof InvitationsTokenCompleteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/projects/$projectId_/issues/$issueId': {
       id: '/projects/$projectId_/issues/$issueId'
       path: '/projects/$projectId/issues/$issueId'
@@ -281,15 +220,12 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
-  ExportRoute: ExportRoute,
   LoginRoute: LoginRoute,
   NotificationsRoute: NotificationsRoute,
   AccountCompleteRoute: AccountCompleteRoute,
   LoginCompleteRoute: LoginCompleteRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   AccountOrganizationsOrgIdRoute: AccountOrganizationsOrgIdRoute,
-  InvitationsTokenAcceptRoute: InvitationsTokenAcceptRoute,
-  InvitationsTokenCompleteRoute: InvitationsTokenCompleteRoute,
   ProjectsProjectIdIssuesIssueIdRoute: ProjectsProjectIdIssuesIssueIdRoute,
 }
 export const routeTree = rootRouteImport

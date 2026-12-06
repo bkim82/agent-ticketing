@@ -17,7 +17,7 @@ use super::{
     provider::{AuthorizationGrant, AuthorizationProvider, ProviderUser},
 };
 use crate::{
-    configure_user_scope,
+    config::AllowedEmails,
     db::{
         auth::{AuthSessionError, AuthSessionRepository, MAX_SESSION_INACTIVITY_DURATION},
         identity_errors::IdentityError,
@@ -103,6 +103,7 @@ pub struct OAuthHandoffService {
     providers: Arc<ProviderRegistry>,
     jwt: Arc<JwtService>,
     public_origin: String,
+    allowed_emails: AllowedEmails,
 }
 
 impl OAuthHandoffService {
@@ -111,6 +112,7 @@ impl OAuthHandoffService {
         providers: Arc<ProviderRegistry>,
         jwt: Arc<JwtService>,
         public_origin: String,
+        allowed_emails: AllowedEmails,
     ) -> Self {
         let trimmed_origin = public_origin.trim_end_matches('/').to_string();
         Self {
@@ -118,6 +120,7 @@ impl OAuthHandoffService {
             providers,
             jwt,
             public_origin: trimmed_origin,
+            allowed_emails,
         }
     }
 
@@ -285,6 +288,26 @@ impl OAuthHandoffService {
 
         let user_profile = self.fetch_user_with_retries(&provider, &grant).await?;
 
+        // Only the emails in ALLOWED_EMAILS may sign in. No user row is
+        // created for anyone else.
+        let allowed = user_profile
+            .email
+            .as_deref()
+            .is_some_and(|email| self.allowed_emails.contains(email));
+        if !allowed {
+            tracing::warn!(
+                provider = provider.name(),
+                "sign-in rejected: email not allowed"
+            );
+            repo.set_status(record.id, AuthorizationStatus::Error, Some("not_allowed"))
+                .await?;
+            return Ok(CallbackResult::Error {
+                handoff_id: Some(record.id),
+                return_to: Some(record.return_to.clone()),
+                error: "not_allowed".to_string(),
+            });
+        }
+
         let user = self
             .upsert_identity(&provider, &user_profile, Some(encrypted_tokens.as_str()))
             .await?;
@@ -303,8 +326,6 @@ impl OAuthHandoffService {
             Some(encrypted_tokens),
         )
         .await?;
-
-        configure_user_scope(user.id, user.username.as_deref(), Some(user.email.as_str()));
 
         Ok(CallbackResult::Success {
             handoff_id: record.id,
@@ -366,9 +387,7 @@ impl OAuthHandoffService {
         let user_repo = UserRepository::new(&self.pool);
         let user = user_repo.fetch_user(user_id).await?;
         let org_repo = OrganizationRepository::new(&self.pool);
-        let _organization = org_repo
-            .ensure_personal_org_and_admin_membership(user.id, user.username.as_deref())
-            .await?;
+        let _organization = org_repo.ensure_shared_org_membership(user.id).await?;
 
         let tokens = self.jwt.generate_tokens(&session, &user, &provider)?;
 
@@ -378,8 +397,6 @@ impl OAuthHandoffService {
 
         session_repo.touch(session.id).await?;
         repo.mark_redeemed(record.id).await?;
-
-        configure_user_scope(user.id, user.username.as_deref(), Some(user.email.as_str()));
 
         Ok(RedeemResponse {
             access_token: tokens.access_token,
@@ -455,9 +472,7 @@ impl OAuthHandoffService {
             })
             .await?;
 
-        org_repo
-            .ensure_personal_org_and_admin_membership(user.id, username.as_deref())
-            .await?;
+        org_repo.ensure_shared_org_membership(user.id).await?;
 
         account_repo
             .upsert(OAuthAccountInsert {

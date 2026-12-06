@@ -13,7 +13,6 @@ use crate::{AppState, auth::require_session};
 
 pub mod attachments;
 pub(crate) mod error;
-mod export;
 mod identity;
 pub mod issue_assignees;
 pub mod issue_comment_reactions;
@@ -85,7 +84,6 @@ pub fn router(state: AppState) -> Router {
     let v1_public = Router::<AppState>::new()
         .route("/health", get(health))
         .merge(oauth::public_router())
-        .merge(organization_members::public_router())
         .merge(tokens::public_router())
         .merge(crate::blob_store::public_router());
 
@@ -110,7 +108,6 @@ pub fn router(state: AppState) -> Router {
         .merge(pull_requests::router())
         .merge(notifications::router())
         .merge(workspaces::router())
-        .merge(export::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session,

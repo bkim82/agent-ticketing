@@ -93,10 +93,13 @@ pub(crate) async fn login(
         })?;
 
     org_repo
-        .ensure_personal_org_and_admin_membership(user.id, username)
+        .ensure_shared_org_membership(user.id)
         .await
         .map_err(|error| {
-            tracing::error!(?error, "failed to ensure local auth personal organization");
+            tracing::error!(
+                ?error,
+                "failed to add local auth user to the shared organization"
+            );
             LocalAuthError::Internal
         })?;
 

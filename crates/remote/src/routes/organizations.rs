@@ -1,13 +1,12 @@
 use api_types::{
-    CreateOrganizationRequest, CreateOrganizationResponse, GetOrganizationResponse,
-    ListOrganizationsResponse, MemberRole, UpdateOrganizationRequest,
+    GetOrganizationResponse, ListOrganizationsResponse, MemberRole, UpdateOrganizationRequest,
 };
 use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::{delete, get, patch, post},
+    routing::{get, patch},
 };
 use uuid::Uuid;
 
@@ -22,50 +21,9 @@ use crate::{
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
-        .route("/organizations", post(create_organization))
         .route("/organizations", get(list_organizations))
         .route("/organizations/{org_id}", get(get_organization))
         .route("/organizations/{org_id}", patch(update_organization))
-        .route("/organizations/{org_id}", delete(delete_organization))
-}
-
-async fn create_organization(
-    State(state): State<AppState>,
-    axum::extract::Extension(ctx): axum::extract::Extension<RequestContext>,
-    Json(payload): Json<CreateOrganizationRequest>,
-) -> Result<impl IntoResponse, ErrorResponse> {
-    let name = payload.name.trim();
-    let slug = payload.slug.trim();
-
-    if name.is_empty() || name.len() > 100 {
-        return Err(ErrorResponse::new(
-            StatusCode::BAD_REQUEST,
-            "Organization name must be between 1 and 100 characters",
-        ));
-    }
-
-    if slug.is_empty() || slug.len() > 100 {
-        return Err(ErrorResponse::new(
-            StatusCode::BAD_REQUEST,
-            "Organization slug must be between 1 and 100 characters",
-        ));
-    }
-
-    let org_repo = OrganizationRepository::new(&state.pool);
-    let organization = org_repo
-        .create_organization(name, slug, ctx.user.id)
-        .await
-        .map_err(|e| match e {
-            IdentityError::OrganizationConflict(msg) => {
-                ErrorResponse::new(StatusCode::CONFLICT, msg)
-            }
-            _ => ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, "Database error"),
-        })?;
-
-    Ok((
-        StatusCode::CREATED,
-        Json(CreateOrganizationResponse { organization }),
-    ))
 }
 
 async fn list_organizations(
@@ -154,30 +112,4 @@ async fn update_organization(
         })?;
 
     Ok(Json(organization))
-}
-
-async fn delete_organization(
-    State(state): State<AppState>,
-    axum::extract::Extension(ctx): axum::extract::Extension<RequestContext>,
-    Path(org_id): Path<Uuid>,
-) -> Result<impl IntoResponse, ErrorResponse> {
-    let org_repo = OrganizationRepository::new(&state.pool);
-
-    org_repo
-        .delete_organization(org_id, ctx.user.id)
-        .await
-        .map_err(|e| match e {
-            IdentityError::PermissionDenied => {
-                ErrorResponse::new(StatusCode::FORBIDDEN, "Admin access required")
-            }
-            IdentityError::CannotDeleteOrganization(msg) => {
-                ErrorResponse::new(StatusCode::CONFLICT, msg)
-            }
-            IdentityError::NotFound => {
-                ErrorResponse::new(StatusCode::NOT_FOUND, "Organization not found")
-            }
-            _ => ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, "Database error"),
-        })?;
-
-    Ok(StatusCode::NO_CONTENT)
 }

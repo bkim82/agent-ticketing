@@ -29,7 +29,11 @@ export default function LoginCompletePage() {
   useEffect(() => {
     const complete = async () => {
       if (oauthError) {
-        setError(`OAuth error: ${oauthError}`);
+        setError(
+          oauthError === "not_allowed"
+            ? "This account's email is not on the board's allowlist."
+            : `OAuth error: ${oauthError}`,
+        );
         return;
       }
 

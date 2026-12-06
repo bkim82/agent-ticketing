@@ -170,6 +170,12 @@ async fn handoff_complete(
                 "OAuth handoff not found or already completed",
             ));
         }
+        if error == "not_allowed" {
+            return Ok(simple_html_response(
+                StatusCode::FORBIDDEN,
+                "Sign-in refused: this account's email is not on the board's allowlist.",
+            ));
+        }
         let error: String = error.chars().take(MAX_REFLECTED_ERROR_CHARS).collect();
         return Ok(simple_html_response(
             StatusCode::BAD_REQUEST,

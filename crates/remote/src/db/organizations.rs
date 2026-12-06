@@ -53,40 +53,34 @@ impl<'a> OrganizationRepository<'a> {
         .ok_or(IdentityError::NotFound)
     }
 
-    pub async fn is_personal(&self, organization_id: Uuid) -> Result<bool, IdentityError> {
-        is_personal_org(self.pool, organization_id).await
-    }
-
-    pub async fn ensure_personal_org_and_admin_membership(
+    pub async fn ensure_shared_org_membership(
         &self,
         user_id: Uuid,
-        display_name_hint: Option<&str>,
     ) -> Result<Organization, IdentityError> {
-        let name = personal_org_name(display_name_hint, user_id);
-        let slug = personal_org_slug(user_id);
-
-        // Try to find existing personal org by slug
-        let existing_org = find_organization_by_slug(self.pool, &slug).await?;
-
-        let org = match existing_org {
+        let org = match find_organization_by_slug(self.pool, SHARED_ORG_SLUG).await? {
             Some(org) => org,
             None => {
-                // Create new personal org WITH initial project in a transaction
                 let mut tx = super::begin_tx(self.pool).await?;
-
-                let org = create_personal_org_tx(&mut *tx, &name, &slug).await?;
-
-                // Create initial project with default tags and statuses
-                ProjectRepository::create_initial_project_tx(&mut tx, org.id)
-                    .await
-                    .map_err(|e| {
-                        IdentityError::Database(sqlx::Error::Protocol(format!(
-                            "Failed to create initial project: {e}"
-                        )))
-                    })?;
-
-                tx.commit().await?;
-                org
+                match create_shared_org_tx(&mut *tx).await? {
+                    Some(org) => {
+                        ProjectRepository::create_initial_project_tx(&mut tx, org.id)
+                            .await
+                            .map_err(|e| {
+                                IdentityError::Database(sqlx::Error::Protocol(format!(
+                                    "Failed to create initial project: {e}"
+                                )))
+                            })?;
+                        tx.commit().await?;
+                        org
+                    }
+                    // Another sign-in created it at the same moment.
+                    None => {
+                        tx.rollback().await?;
+                        find_organization_by_slug(self.pool, SHARED_ORG_SLUG)
+                            .await?
+                            .ok_or(IdentityError::NotFound)?
+                    }
+                }
             }
         };
 
@@ -108,71 +102,6 @@ impl<'a> OrganizationRepository<'a> {
         user_id: Uuid,
     ) -> Result<(), IdentityError> {
         check_admin(self.pool, organization_id, user_id).await
-    }
-
-    pub async fn create_organization(
-        &self,
-        name: &str,
-        slug: &str,
-        creator_user_id: Uuid,
-    ) -> Result<OrganizationWithRole, IdentityError> {
-        let mut tx = super::begin_tx(self.pool).await?;
-
-        let issue_prefix = derive_issue_prefix(name);
-        let org = sqlx::query_as!(
-            Organization,
-            r#"
-            INSERT INTO organizations (name, slug, issue_prefix)
-            VALUES ($1, $2, $3)
-            RETURNING
-                id           AS "id!: Uuid",
-                name         AS "name!",
-                slug         AS "slug!",
-                is_personal  AS "is_personal!",
-                issue_prefix AS "issue_prefix!",
-                created_at   AS "created_at!",
-                updated_at   AS "updated_at!"
-            "#,
-            name,
-            slug,
-            issue_prefix
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| {
-            if let Some(db_err) = e.as_database_error()
-                && db_err.is_unique_violation()
-            {
-                return IdentityError::OrganizationConflict(
-                    "An organization with this slug already exists".to_string(),
-                );
-            }
-            IdentityError::from(e)
-        })?;
-
-        // Create initial project with default tags and statuses
-        ProjectRepository::create_initial_project_tx(&mut tx, org.id)
-            .await
-            .map_err(|e| {
-                IdentityError::Database(sqlx::Error::Protocol(format!(
-                    "Failed to create initial project: {e}"
-                )))
-            })?;
-
-        add_member(&mut *tx, org.id, creator_user_id, MemberRole::Admin).await?;
-
-        tx.commit().await?;
-
-        Ok(OrganizationWithRole {
-            id: org.id,
-            name: org.name,
-            slug: org.slug,
-            is_personal: org.is_personal,
-            issue_prefix: org.issue_prefix,
-            created_at: org.created_at,
-            updated_at: org.updated_at,
-            user_role: MemberRole::Admin,
-        })
     }
 
     pub async fn list_user_organizations(
@@ -236,65 +165,6 @@ impl<'a> OrganizationRepository<'a> {
 
         Ok(org)
     }
-
-    pub async fn delete_organization(
-        &self,
-        org_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<(), IdentityError> {
-        // First fetch the org to check if it's a personal org
-        let org = self.fetch_organization(org_id).await?;
-
-        // Check if this is a personal org by flag
-        if org.is_personal {
-            return Err(IdentityError::CannotDeleteOrganization(
-                "Cannot delete personal organizations".to_string(),
-            ));
-        }
-
-        let result = sqlx::query!(
-            r#"
-            WITH s AS (
-                SELECT
-                    BOOL_OR(user_id = $2 AND role = 'admin') AS is_admin
-                FROM organization_member_metadata
-                WHERE organization_id = $1
-            )
-            DELETE FROM organizations o
-            USING s
-            WHERE o.id = $1
-              AND s.is_admin = true
-            RETURNING o.id
-            "#,
-            org_id,
-            user_id
-        )
-        .fetch_optional(self.pool)
-        .await?;
-
-        if result.is_none() {
-            return Err(IdentityError::PermissionDenied);
-        }
-
-        Ok(())
-    }
-}
-
-pub async fn is_personal_org<'e, E>(
-    executor: E,
-    organization_id: Uuid,
-) -> Result<bool, IdentityError>
-where
-    E: Executor<'e, Database = Postgres>,
-{
-    let result: Option<bool> = sqlx::query_scalar!(
-        r#"SELECT is_personal FROM organizations WHERE id = $1"#,
-        organization_id
-    )
-    .fetch_optional(executor)
-    .await?;
-
-    result.ok_or(IdentityError::NotFound)
 }
 
 async fn find_organization_by_slug(
@@ -321,46 +191,27 @@ async fn find_organization_by_slug(
     .await
 }
 
-async fn create_personal_org_tx<'e, E>(
-    executor: E,
-    name: &str,
-    slug: &str,
-) -> Result<Organization, sqlx::Error>
+const SHARED_ORG_SLUG: &str = "shared";
+const SHARED_ORG_NAME: &str = "Shared";
+
+/// Inserts the shared organization. Returns `None` if it already exists.
+async fn create_shared_org_tx<'e, E>(executor: E) -> Result<Option<Organization>, sqlx::Error>
 where
     E: Executor<'e, Database = Postgres>,
 {
-    let issue_prefix = derive_issue_prefix(name);
-    query_as!(
-        Organization,
+    sqlx::query_as::<_, Organization>(
         r#"
         INSERT INTO organizations (name, slug, is_personal, issue_prefix)
-        VALUES ($1, $2, TRUE, $3)
-        RETURNING
-            id           AS "id!: Uuid",
-            name         AS "name!",
-            slug         AS "slug!",
-            is_personal  AS "is_personal!",
-            issue_prefix AS "issue_prefix!",
-            created_at   AS "created_at!",
-            updated_at   AS "updated_at!"
+        VALUES ($1, $2, FALSE, $3)
+        ON CONFLICT (slug) DO NOTHING
+        RETURNING id, name, slug, is_personal, issue_prefix, created_at, updated_at
         "#,
-        name,
-        slug,
-        issue_prefix
     )
-    .fetch_one(executor)
+    .bind(SHARED_ORG_NAME)
+    .bind(SHARED_ORG_SLUG)
+    .bind(derive_issue_prefix(SHARED_ORG_NAME))
+    .fetch_optional(executor)
     .await
-}
-
-fn personal_org_name(hint: Option<&str>, user_id: Uuid) -> String {
-    let user_id_str = user_id.to_string();
-    let display_name = hint.unwrap_or(&user_id_str);
-    format!("{display_name}'s Org")
-}
-
-fn personal_org_slug(user_id: Uuid) -> String {
-    // Use a deterministic slug pattern so we can find personal orgs
-    format!("personal-{user_id}")
 }
 
 /// Derive an issue prefix from an organization name.

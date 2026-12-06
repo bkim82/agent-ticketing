@@ -12,9 +12,7 @@ use crate::{
     },
     blob_store::BlobStore,
     config::RemoteServerConfig,
-    db, digest,
-    mail::{LoopsMailer, Mailer, NoopMailer},
-    routes,
+    db, routes,
 };
 
 pub struct Server;
@@ -64,6 +62,7 @@ impl Server {
             registry.clone(),
             jwt.clone(),
             auth_config.public_base_url().to_string(),
+            auth_config.allowed_emails().clone(),
         ));
 
         let oauth_token_validator = Arc::new(OAuthTokenValidator::new(
@@ -71,23 +70,6 @@ impl Server {
             registry.clone(),
             jwt.clone(),
         ));
-
-        let loops_email_api_key = std::env::var("LOOPS_EMAIL_API_KEY")
-            .ok()
-            .filter(|api_key| !api_key.is_empty());
-
-        let mailer: Arc<dyn Mailer> = match loops_email_api_key.clone() {
-            Some(api_key) => {
-                tracing::info!("Email service (Loops) configured");
-                Arc::new(LoopsMailer::new(api_key))
-            }
-            _ => {
-                tracing::info!(
-                    "LOOPS_EMAIL_API_KEY not set. Email notifications (invitations, review updates) will be disabled."
-                );
-                Arc::new(NoopMailer)
-            }
-        };
 
         let server_public_base_url = config.server_public_base_url.clone().ok_or_else(|| {
             anyhow::anyhow!(
@@ -101,28 +83,7 @@ impl Server {
             &server_public_base_url,
         );
 
-        let http_client = reqwest::Client::builder()
-            .user_agent("VibeKanbanRemote/1.0")
-            .build()
-            .context("failed to create HTTP client")?;
-
         spawn_cleanup_task(pool.clone(), blob_store.clone());
-
-        let digest_enabled = std::env::var("DIGEST_ENABLED")
-            .map(|v| matches!(v.as_str(), "true" | "1"))
-            .unwrap_or(false);
-
-        if loops_email_api_key.is_some() && digest_enabled {
-            digest::task::spawn_digest_task(
-                pool.clone(),
-                mailer.clone(),
-                server_public_base_url.clone(),
-            );
-        } else if !digest_enabled {
-            tracing::info!("Notification digest disabled (feature flag)");
-        } else {
-            tracing::info!("Notification digest disabled (no email provider configured)");
-        }
 
         let state = AppState::new(
             pool.clone(),
@@ -130,9 +91,6 @@ impl Server {
             jwt,
             handoff_service,
             oauth_token_validator,
-            mailer,
-            server_public_base_url,
-            http_client,
             blob_store,
         );
 
