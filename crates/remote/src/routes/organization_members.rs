@@ -160,18 +160,6 @@ async fn create_invitation(
             .description(format!("Invited member with role {:?}", payload.role)),
     );
 
-    if let Some(analytics) = state.analytics() {
-        analytics.track(
-            user.id,
-            "invitation_created",
-            serde_json::json!({
-                "invitation_id": invitation.id,
-                "organization_id": org_id,
-                "role": format!("{:?}", payload.role),
-            }),
-        );
-    }
-
     Ok((
         StatusCode::CREATED,
         Json(CreateInvitationResponse { invitation }),
@@ -300,17 +288,6 @@ async fn accept_invitation(
             .http("POST", format!("/v1/invitations/{token}/accept"), 200)
             .description(format!("Accepted invitation with role {role:?}")),
     );
-
-    if let Some(analytics) = state.analytics() {
-        analytics.track(
-            user.id,
-            "invitation_accepted",
-            serde_json::json!({
-                "organization_id": org.id,
-                "role": format!("{:?}", role),
-            }),
-        );
-    }
 
     Ok(Json(AcceptInvitationResponse {
         organization_id: org.id.to_string(),

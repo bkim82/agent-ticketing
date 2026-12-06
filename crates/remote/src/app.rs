@@ -6,14 +6,12 @@ use tracing::instrument;
 
 use crate::{
     AppState,
-    analytics::{AnalyticsConfig, AnalyticsService},
     attachments::cleanup::spawn_cleanup_task,
     auth::{
         GitHubOAuthProvider, GoogleOAuthProvider, JwtService, OAuthHandoffService,
         OAuthTokenValidator, ProviderRegistry,
     },
     azure_blob::AzureBlobService,
-    billing::BillingService,
     config::RemoteServerConfig,
     db, digest,
     github_app::GitHubAppService,
@@ -27,10 +25,10 @@ pub struct Server;
 impl Server {
     #[instrument(
         name = "remote_server",
-        skip(config, billing),
+        skip(config),
         fields(listen_addr = %config.listen_addr)
     )]
-    pub async fn run(config: RemoteServerConfig, billing: BillingService) -> anyhow::Result<()> {
+    pub async fn run(config: RemoteServerConfig) -> anyhow::Result<()> {
         let pool = db::create_pool(&config.database_url)
             .await
             .context("failed to create postgres pool")?;
@@ -162,25 +160,6 @@ impl Server {
             }
         };
 
-        if billing.is_configured() {
-            tracing::info!("Billing provider configured");
-        } else {
-            tracing::info!("Billing provider not configured");
-        }
-
-        let analytics = match AnalyticsConfig::from_env() {
-            Some(analytics_config) => {
-                tracing::info!("PostHog analytics configured");
-                Some(AnalyticsService::new(analytics_config))
-            }
-            None => {
-                tracing::info!(
-                    "PostHog analytics not configured (POSTHOG_API_KEY and/or POSTHOG_API_ENDPOINT not set)"
-                );
-                None
-            }
-        };
-
         if let Some(ref azure_blob_service) = azure_blob {
             spawn_cleanup_task(pool.clone(), azure_blob_service.clone());
         }
@@ -213,8 +192,6 @@ impl Server {
             r2,
             azure_blob,
             github_app,
-            billing,
-            analytics,
         );
 
         let router = routes::router(state);
