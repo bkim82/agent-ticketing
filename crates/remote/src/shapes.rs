@@ -2,7 +2,7 @@
 
 use api_types::{
     Issue, IssueAssignee, IssueComment, IssueCommentReaction, IssueFollower, IssueRelationship,
-    IssueTag, Notification, OrganizationMember, Project, ProjectStatus, PullRequest,
+    IssueRun, IssueTag, Notification, OrganizationMember, Project, ProjectStatus, PullRequest,
     PullRequestIssue, Tag, User, Workspace,
 };
 
@@ -139,6 +139,18 @@ pub const PROJECT_PULL_REQUEST_ISSUES_SHAPE: ShapeDefinition<PullRequestIssue> =
     url: "/shape/project/{project_id}/pull_request_issues",
     params: ["project_id"],
 );
+
+/// Run status rows. Built without `define_shape!`, whose compile-time query
+/// check needs a regenerated `.sqlx` cache this repo can't produce offline.
+pub const PROJECT_ISSUE_RUNS_SHAPE: ShapeDefinition<IssueRun> =
+    crate::shape_definition::ShapeDefinition {
+        name: "PROJECT_ISSUE_RUNS_SHAPE",
+        table: "issue_runs",
+        where_clause: r#""project_id" = $1"#,
+        params: &["project_id"],
+        url: "/shape/project/{project_id}/issue_runs",
+        _phantom: std::marker::PhantomData,
+    };
 
 // =============================================================================
 // Issue-scoped shapes

@@ -566,5 +566,20 @@
     "submitting": "回答を送信中...",
     "answeredCount": "{{count}}件の質問に回答済み",
     "answeredCount_other": "{{count}}件の質問に回答済み"
+  },
+  "runs": {
+    "action": {
+      "implement": "実装",
+      "security_check": "セキュリティチェック",
+      "code_review": "コードレビュー"
+    },
+    "status": {
+      "queued": "待機中",
+      "running": "実行中",
+      "done": "完了",
+      "failed": "失敗"
+    },
+    "ownerOffline": "所有者はオフライン",
+    "pullRequest": "PR"
   }
 }

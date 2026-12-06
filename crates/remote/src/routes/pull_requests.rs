@@ -21,8 +21,9 @@ use crate::{
     AppState,
     auth::RequestContext,
     db::{
-        get_txid, issues::IssueRepository, pull_request_issues::PullRequestIssueRepository,
-        pull_requests::PullRequestRepository, workspaces::WorkspaceRepository,
+        get_txid, issue_runs::IssueRunRepository, issues::IssueRepository,
+        pull_request_issues::PullRequestIssueRepository, pull_requests::PullRequestRepository,
+        workspaces::WorkspaceRepository,
     },
 };
 
@@ -345,6 +346,13 @@ async fn upsert_pull_request(
         .await
         .map_err(|error| {
             tracing::error!(?error, "failed to link pull request to issue");
+            ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, "internal server error")
+        })?;
+
+    IssueRunRepository::set_pr_url_for_workspace(&mut *tx, workspace.id, &pr.url)
+        .await
+        .map_err(|error| {
+            tracing::error!(?error, "failed to put PR link on run");
             ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, "internal server error")
         })?;
 

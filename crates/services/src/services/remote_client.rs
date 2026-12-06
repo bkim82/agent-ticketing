@@ -5,15 +5,16 @@ use std::time::Duration;
 use api_types::{
     AuthMethodsResponse, CreateIssueAssigneeRequest, CreateIssueRelationshipRequest,
     CreateIssueRequest, CreateIssueTagRequest, CreateWorkspaceRequest, DeleteResponse,
-    DeleteWorkspaceRequest, GetOrganizationResponse, HandoffInitRequest, HandoffInitResponse,
-    HandoffRedeemRequest, HandoffRedeemResponse, Issue, IssueAssignee, IssueRelationship, IssueTag,
-    ListAttachmentsResponse, ListIssueAssigneesResponse, ListIssueRelationshipsResponse,
-    ListIssueTagsResponse, ListIssuesResponse, ListMembersResponse, ListOrganizationsResponse,
-    ListProjectStatusesResponse, ListProjectsResponse, ListPullRequestsResponse, ListTagsResponse,
-    LocalLoginRequest, LocalLoginResponse, MutationResponse, Organization, ProfileResponse,
-    PullRequest, SearchIssuesRequest, Tag, TokenRefreshRequest, TokenRefreshResponse,
-    UpdateIssueRequest, UpdateOrganizationRequest, UpdatePullRequestApiRequest,
-    UpdateWorkspaceRequest, UpsertPullRequestRequest, Workspace,
+    DeleteWorkspaceRequest, FinishRunRequest, GetOrganizationResponse, HandoffInitRequest,
+    HandoffInitResponse, HandoffRedeemRequest, HandoffRedeemResponse, Issue, IssueAssignee,
+    IssueRelationship, IssueTag, ListAttachmentsResponse, ListIssueAssigneesResponse,
+    ListIssueRelationshipsResponse, ListIssueTagsResponse, ListIssuesResponse, ListMembersResponse,
+    ListOrganizationsResponse, ListProjectStatusesResponse, ListProjectsResponse,
+    ListPullRequestsResponse, ListTagsResponse, LocalLoginRequest, LocalLoginResponse,
+    MutationResponse, Organization, ProfileResponse, PullRequest, RunStatus, SearchIssuesRequest,
+    StartRunRequest, Tag, TokenRefreshRequest, TokenRefreshResponse, UpdateIssueRequest,
+    UpdateOrganizationRequest, UpdatePullRequestApiRequest, UpdateWorkspaceRequest,
+    UpsertPullRequestRequest, Workspace,
 };
 use backon::{ExponentialBuilder, Retryable};
 use chrono::Duration as ChronoDuration;
@@ -639,6 +640,53 @@ impl RemoteClient {
             "/v1/workspaces",
             true,
             Some(&request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    // ── Run status ──────────────────────────────────────────────────────
+
+    /// Reports that an agent started in a linked workspace.
+    pub async fn start_run(&self, local_workspace_id: Uuid) -> Result<(), RemoteClientError> {
+        self.send(
+            reqwest::Method::POST,
+            "/v1/runs/start",
+            true,
+            Some(&StartRunRequest { local_workspace_id }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Reports that the agent in a linked workspace stopped.
+    pub async fn finish_run(
+        &self,
+        local_workspace_id: Uuid,
+        status: RunStatus,
+        result_summary: Option<String>,
+    ) -> Result<(), RemoteClientError> {
+        self.send(
+            reqwest::Method::POST,
+            "/v1/runs/finish",
+            true,
+            Some(&FinishRunRequest {
+                local_workspace_id,
+                status,
+                result_summary,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Tells the board this person's app is online.
+    pub async fn heartbeat(&self) -> Result<(), RemoteClientError> {
+        self.send(
+            reqwest::Method::POST,
+            "/v1/presence/heartbeat",
+            true,
+            None::<&()>,
         )
         .await?;
         Ok(())

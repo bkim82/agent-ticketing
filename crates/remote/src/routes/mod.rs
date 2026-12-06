@@ -19,6 +19,7 @@ pub mod issue_comment_reactions;
 pub mod issue_comments;
 pub mod issue_followers;
 pub mod issue_relationships;
+mod issue_runs;
 pub mod issue_tags;
 pub mod issues;
 pub mod notifications;
@@ -108,6 +109,7 @@ pub fn router(state: AppState) -> Router {
         .merge(pull_requests::router())
         .merge(notifications::router())
         .merge(workspaces::router())
+        .merge(issue_runs::router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session,

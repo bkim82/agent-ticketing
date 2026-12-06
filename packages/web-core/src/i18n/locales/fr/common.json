@@ -566,5 +566,20 @@
     "submitting": "Envoi des réponses...",
     "answeredCount": "Répondu à {{count}} question",
     "answeredCount_other": "Répondu à {{count}} questions"
+  },
+  "runs": {
+    "action": {
+      "implement": "Implémenter",
+      "security_check": "Contrôle de sécurité",
+      "code_review": "Revue de code"
+    },
+    "status": {
+      "queued": "En attente",
+      "running": "En cours",
+      "done": "Terminé",
+      "failed": "Échec"
+    },
+    "ownerOffline": "Propriétaire hors ligne",
+    "pullRequest": "PR"
   }
 }

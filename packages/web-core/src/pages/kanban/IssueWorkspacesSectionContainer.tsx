@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useEffect, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { LinkIcon, PlusIcon } from '@phosphor-icons/react';
@@ -11,6 +11,10 @@ import { useAppNavigation } from '@/shared/hooks/useAppNavigation';
 import { useProjectWorkspaceCreateDraft } from '@/shared/hooks/useProjectWorkspaceCreateDraft';
 import { workspacesApi } from '@/shared/lib/api';
 import { getWorkspaceDefaults } from '@/shared/lib/workspaceDefaults';
+import {
+  isOwnerOffline,
+  latestRunForWorkspace,
+} from '@/shared/lib/runPresence';
 import {
   buildLinkedIssueCreateState,
   buildLocalWorkspaceIdSet,
@@ -45,9 +49,17 @@ export function IssueWorkspacesSectionContainer({
     pullRequests,
     getIssue,
     getWorkspacesForIssue,
+    getRunsForIssue,
     issues,
     isLoading: projectLoading,
   } = useProjectContext();
+
+  // Re-check "owner offline" even when no new data arrives.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   const { activeWorkspaces, archivedWorkspaces } = useWorkspaceContext();
   const { membersWithProfilesById, isLoading: orgLoading } = useOrgContext();
 
@@ -68,6 +80,7 @@ export function IssueWorkspacesSectionContainer({
   // Get workspaces for the issue, with PR info
   const workspacesWithStats: WorkspaceWithStats[] = useMemo(() => {
     const rawWorkspaces = getWorkspacesForIssue(issueId);
+    const runs = getRunsForIssue(issueId);
 
     return rawWorkspaces.map((workspace) => {
       const localWorkspace = workspace.local_workspace_id
@@ -82,6 +95,17 @@ export function IssueWorkspacesSectionContainer({
           url: pr.url,
           status: pr.status as 'open' | 'merged' | 'closed',
         }));
+
+      const latestRun = latestRunForWorkspace(runs, workspace.id);
+      const run = latestRun && {
+        action: latestRun.action,
+        status: latestRun.status,
+        startedAt: latestRun.started_at,
+        finishedAt: latestRun.finished_at,
+        resultSummary: latestRun.result_summary,
+        prUrl: latestRun.pr_url,
+        ownerOffline: isOwnerOffline(latestRun.owner_last_seen_at, now),
+      };
 
       // Get owner
       const owner =
@@ -105,11 +129,14 @@ export function IssueWorkspacesSectionContainer({
         hasUnseenActivity: localWorkspace?.hasUnseenActivity,
         latestProcessCompletedAt: localWorkspace?.latestProcessCompletedAt,
         latestProcessStatus: localWorkspace?.latestProcessStatus,
+        run,
       };
     });
   }, [
     issueId,
     getWorkspacesForIssue,
+    getRunsForIssue,
+    now,
     pullRequests,
     membersWithProfilesById,
     userId,

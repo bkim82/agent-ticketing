@@ -42,6 +42,28 @@ export type IssueComment = { id: string, issue_id: string, author_id: string | n
 
 export type IssueCommentReaction = { id: string, comment_id: string, user_id: string, emoji: string, created_at: string, };
 
+export type RunAction = "implement" | "security_check" | "code_review";
+
+export type RunStatus = "queued" | "running" | "done" | "failed";
+
+export type IssueRun = { id: string, project_id: string, issue_id: string, 
+/**
+ * The hosted workspace record of the local run, once one exists.
+ */
+workspace_id: string | null, 
+/**
+ * Who asked for the run. The run happens on this person's machine.
+ */
+requested_by_user_id: string, action: RunAction, status: RunStatus, 
+/**
+ * Order within the ticket's queue.
+ */
+position: number, result_summary: string | null, pr_url: string | null, created_at: string, started_at: string | null, finished_at: string | null, updated_at: string, 
+/**
+ * Last heartbeat from the requester's app. Stale means "owner offline".
+ */
+owner_last_seen_at: string | null, };
+
 export type IssuePriority = "urgent" | "high" | "medium" | "low";
 
 export type IssueSortField = "sort_order" | "priority" | "created_at" | "updated_at" | "title";
@@ -300,6 +322,13 @@ export const PROJECT_PULL_REQUEST_ISSUES_SHAPE = defineShape<PullRequestIssue>(
   ['project_id'] as const,
   '/v1/shape/project/{project_id}/pull_request_issues',
   '/v1/fallback/pull_request_issues'
+);
+
+export const PROJECT_ISSUE_RUNS_SHAPE = defineShape<IssueRun>(
+  'issue_runs',
+  ['project_id'] as const,
+  '/v1/shape/project/{project_id}/issue_runs',
+  '/v1/fallback/issue_runs'
 );
 
 export const ISSUE_COMMENTS_SHAPE = defineShape<IssueComment>(

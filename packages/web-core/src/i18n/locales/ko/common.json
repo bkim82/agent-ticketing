@@ -566,5 +566,20 @@
     "submitting": "답변 제출 중...",
     "answeredCount": "{{count}}개의 질문에 답변함",
     "answeredCount_other": "{{count}}개의 질문에 답변함"
+  },
+  "runs": {
+    "action": {
+      "implement": "구현",
+      "security_check": "보안 검사",
+      "code_review": "코드 리뷰"
+    },
+    "status": {
+      "queued": "대기 중",
+      "running": "실행 중",
+      "done": "완료",
+      "failed": "실패"
+    },
+    "ownerOffline": "소유자 오프라인",
+    "pullRequest": "PR"
   }
 }

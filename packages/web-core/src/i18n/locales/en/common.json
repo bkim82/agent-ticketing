@@ -566,5 +566,20 @@
     "submitting": "Submitting answers...",
     "answeredCount": "Answered {{count}} question",
     "answeredCount_other": "Answered {{count}} questions"
+  },
+  "runs": {
+    "action": {
+      "implement": "Implement",
+      "security_check": "Security check",
+      "code_review": "Code review"
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "ownerOffline": "Owner offline",
+    "pullRequest": "PR"
   }
 }

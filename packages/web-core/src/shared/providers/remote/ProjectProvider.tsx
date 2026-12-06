@@ -11,6 +11,7 @@ import {
   PROJECT_PULL_REQUESTS_SHAPE,
   PROJECT_PULL_REQUEST_ISSUES_SHAPE,
   PROJECT_WORKSPACES_SHAPE,
+  PROJECT_ISSUE_RUNS_SHAPE,
   ISSUE_MUTATION,
   PROJECT_STATUS_MUTATION,
   TAG_MUTATION,
@@ -78,6 +79,9 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
   const workspacesResult = useShape(PROJECT_WORKSPACES_SHAPE, params, {
     enabled,
   });
+  const issueRunsResult = useShape(PROJECT_ISSUE_RUNS_SHAPE, params, {
+    enabled,
+  });
 
   // Board readiness depends on core kanban data only.
   // Other project-scoped shapes hydrate opportunistically after render.
@@ -95,6 +99,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
     pullRequestsResult.error ||
     pullRequestIssuesResult.error ||
     workspacesResult.error ||
+    issueRunsResult.error ||
     null;
 
   // Combined retry
@@ -109,6 +114,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
     pullRequestsResult.retry();
     pullRequestIssuesResult.retry();
     workspacesResult.retry();
+    issueRunsResult.retry();
   }, [
     issuesResult,
     statusesResult,
@@ -120,6 +126,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
     pullRequestsResult,
     pullRequestIssuesResult,
     workspacesResult,
+    issueRunsResult,
   ]);
 
   // Computed Maps for O(1) lookup
@@ -224,6 +231,14 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
     [workspacesResult.data]
   );
 
+  const getRunsForIssue = useCallback(
+    (issueId: string) =>
+      issueRunsResult.data
+        .filter((r) => r.issue_id === issueId)
+        .sort((a, b) => a.position - b.position),
+    [issueRunsResult.data]
+  );
+
   const value = useMemo<ProjectContextValue>(
     () => ({
       projectId,
@@ -239,6 +254,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
       pullRequests: pullRequestsResult.data,
       pullRequestIssues: pullRequestIssuesResult.data,
       workspaces: workspacesResult.data,
+      issueRuns: issueRunsResult.data,
 
       // Loading/error
       isLoading,
@@ -292,6 +308,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
       getTag,
       getPullRequestsForIssue,
       getWorkspacesForIssue,
+      getRunsForIssue,
 
       // Computed aggregations
       issuesById,
@@ -310,6 +327,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
       pullRequestsResult,
       pullRequestIssuesResult,
       workspacesResult,
+      issueRunsResult,
       isLoading,
       error,
       retry,
@@ -324,6 +342,7 @@ export function ProjectProvider({ projectId, children }: ProjectProviderProps) {
       getTag,
       getPullRequestsForIssue,
       getWorkspacesForIssue,
+      getRunsForIssue,
       issuesById,
       statusesById,
       tagsById,

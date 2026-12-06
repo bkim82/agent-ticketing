@@ -1,9 +1,9 @@
 //! All shape route declarations with their REST snapshot handlers.
 
 use api_types::{
-    ListIssueAssigneesResponse, ListIssueCommentReactionsResponse, ListIssueCommentsResponse,
-    ListIssueFollowersResponse, ListIssueRelationshipsResponse, ListIssueTagsResponse,
-    ListIssuesResponse, ListProjectStatusesResponse, ListProjectsResponse,
+    IssueRun, ListIssueAssigneesResponse, ListIssueCommentReactionsResponse,
+    ListIssueCommentsResponse, ListIssueFollowersResponse, ListIssueRelationshipsResponse,
+    ListIssueTagsResponse, ListIssuesResponse, ListProjectStatusesResponse, ListProjectsResponse,
     ListPullRequestIssuesResponse, ListPullRequestsResponse, ListTagsResponse, Notification,
     OrganizationMember, SearchIssuesRequest, User, Workspace,
 };
@@ -21,8 +21,9 @@ use crate::{
         issue_assignees::IssueAssigneeRepository,
         issue_comment_reactions::IssueCommentReactionRepository,
         issue_comments::IssueCommentRepository, issue_followers::IssueFollowerRepository,
-        issue_relationships::IssueRelationshipRepository, issue_tags::IssueTagRepository,
-        issues::IssueRepository, notifications::NotificationRepository, organization_members,
+        issue_relationships::IssueRelationshipRepository, issue_runs::IssueRunRepository,
+        issue_tags::IssueTagRepository, issues::IssueRepository,
+        notifications::NotificationRepository, organization_members,
         project_statuses::ProjectStatusRepository, projects::ProjectRepository,
         pull_request_issues::PullRequestIssueRepository, pull_requests::PullRequestRepository,
         tags::TagRepository, workspaces::WorkspaceRepository,
@@ -54,6 +55,11 @@ struct ListOrganizationMembersResponse {
 #[derive(Debug, Serialize)]
 struct ListUsersResponse {
     users: Vec<User>,
+}
+
+#[derive(Debug, Serialize)]
+struct ListIssueRunsResponse {
+    issue_runs: Vec<IssueRun>,
 }
 
 #[derive(Debug, Serialize)]
@@ -152,6 +158,11 @@ pub fn all_shape_routes() -> Vec<ShapeRoute> {
             &shapes::PROJECT_PULL_REQUEST_ISSUES_SHAPE,
             "/fallback/pull_request_issues",
             fallback_list_pull_request_issues,
+        ),
+        ShapeRoute::new(
+            &shapes::PROJECT_ISSUE_RUNS_SHAPE,
+            "/fallback/issue_runs",
+            fallback_list_issue_runs,
         ),
         // Issue-scoped
         ShapeRoute::new(
@@ -343,6 +354,23 @@ async fn fallback_list_project_workspaces(
         })?;
 
     Ok(Json(ListWorkspacesResponse { workspaces }))
+}
+
+async fn fallback_list_issue_runs(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<RequestContext>,
+    Query(query): Query<ProjectFallbackQuery>,
+) -> Result<Json<ListIssueRunsResponse>, ErrorResponse> {
+    ensure_project_access(state.pool(), ctx.user.id, query.project_id).await?;
+
+    let issue_runs = IssueRunRepository::list_by_project(state.pool(), query.project_id)
+        .await
+        .map_err(|error| {
+            tracing::error!(?error, project_id = %query.project_id, "failed to list runs (fallback)");
+            ErrorResponse::new(StatusCode::INTERNAL_SERVER_ERROR, "failed to list runs")
+        })?;
+
+    Ok(Json(ListIssueRunsResponse { issue_runs }))
 }
 
 async fn fallback_list_issue_assignees(

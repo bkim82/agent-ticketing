@@ -13,6 +13,7 @@ import type {
   PullRequest,
   PullRequestIssue,
   Workspace,
+  IssueRun,
   CreateIssueRequest,
   UpdateIssueRequest,
   CreateProjectStatusRequest,
@@ -40,6 +41,7 @@ import type {
  * - PullRequests (data only)
  * - PullRequestIssues (data + mutations)
  * - Workspaces (data only)
+ * - IssueRuns (data only; written by the run owner's app)
  */
 export interface ProjectContextValue {
   projectId: string;
@@ -55,6 +57,7 @@ export interface ProjectContextValue {
   pullRequests: PullRequest[];
   pullRequestIssues: PullRequestIssue[];
   workspaces: Workspace[];
+  issueRuns: IssueRun[];
 
   // Loading/error state
   isLoading: boolean;
@@ -124,6 +127,7 @@ export interface ProjectContextValue {
   getTag: (tagId: string) => Tag | undefined;
   getPullRequestsForIssue: (issueId: string) => PullRequest[];
   getWorkspacesForIssue: (issueId: string) => Workspace[];
+  getRunsForIssue: (issueId: string) => IssueRun[];
 
   // Computed aggregations (Maps for O(1) lookup)
   issuesById: Map<string, Issue>;

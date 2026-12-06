@@ -229,6 +229,11 @@ impl Deployment for LocalDeployment {
             PrMonitorService::spawn(db, analytics, container, rc, pr_sync_notify.clone()).await;
         }
 
+        // Lets the board show "owner offline" when this app stops.
+        if let Ok(client) = &remote_client {
+            services::services::remote_sync::spawn_heartbeat(client.clone());
+        }
+
         let deployment = Self {
             config,
             user_id,

@@ -25,6 +25,17 @@ export interface WorkspacePr {
   status: 'open' | 'merged' | 'closed';
 }
 
+/** Shared status of the workspace's latest agent run. */
+export interface WorkspaceRun {
+  action: 'implement' | 'security_check' | 'code_review';
+  status: 'queued' | 'running' | 'done' | 'failed';
+  startedAt: string | null;
+  finishedAt: string | null;
+  resultSummary: string | null;
+  prUrl: string | null;
+  ownerOffline: boolean;
+}
+
 export interface WorkspaceWithStats {
   id: string;
   localWorkspaceId: string | null;
@@ -43,6 +54,7 @@ export interface WorkspaceWithStats {
   hasUnseenActivity?: boolean;
   latestProcessCompletedAt?: string;
   latestProcessStatus?: 'running' | 'completed' | 'failed' | 'killed';
+  run?: WorkspaceRun;
 }
 
 export interface IssueWorkspaceCardProps {
@@ -307,7 +319,63 @@ export function IssueWorkspaceCard({
           ) : null}
         </div>
       </div>
+      {workspace.run && <WorkspaceRunRow run={workspace.run} />}
     </IssueWorkspaceCardContainer>
+  );
+}
+
+function WorkspaceRunRow({ run }: { run: WorkspaceRun }) {
+  const { t } = useTranslation('common');
+  const when = run.finishedAt ?? run.startedAt;
+  return (
+    <div className="flex flex-col gap-half text-xs text-low min-w-0">
+      <div className="flex items-center flex-wrap gap-half min-w-0">
+        <span className="text-normal">{t(`runs.action.${run.action}`)}</span>
+        <span className="text-low/50">·</span>
+        <span
+          className={cn(
+            run.status === 'running' && 'text-brand',
+            run.status === 'done' && 'text-success',
+            run.status === 'failed' && 'text-error'
+          )}
+        >
+          {t(`runs.status.${run.status}`)}
+        </span>
+        {when && (
+          <>
+            <span className="text-low/50">·</span>
+            <span className="whitespace-nowrap">{getTimeAgo(when)}</span>
+          </>
+        )}
+        {run.ownerOffline && (
+          <>
+            <span className="text-low/50">·</span>
+            <span className="text-warning whitespace-nowrap">
+              {t('runs.ownerOffline')}
+            </span>
+          </>
+        )}
+        {run.prUrl && (
+          <>
+            <span className="text-low/50">·</span>
+            <a
+              href={run.prUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="underline hover:text-normal"
+            >
+              {t('runs.pullRequest')}
+            </a>
+          </>
+        )}
+      </div>
+      {run.resultSummary && (
+        <p className="line-clamp-2 break-words" title={run.resultSummary}>
+          {run.resultSummary}
+        </p>
+      )}
+    </div>
   );
 }
 

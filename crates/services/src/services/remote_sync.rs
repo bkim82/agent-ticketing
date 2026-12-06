@@ -1,4 +1,4 @@
-use api_types::UpsertPullRequestRequest;
+use api_types::{RunStatus, UpsertPullRequestRequest};
 use db::models::workspace::Workspace;
 use git::GitService;
 use sqlx::SqlitePool;
@@ -219,4 +219,55 @@ pub async fn sync_all_linked_workspaces(
     }
 
     debug!("Post-login workspace sync completed");
+}
+
+fn log_run_report_error(what: &str, workspace_id: Uuid, result: Result<(), RemoteClientError>) {
+    match result {
+        Ok(()) => debug!("Reported run {} for workspace {}", what, workspace_id),
+        // Not signed in, or the workspace isn't linked to a ticket on the board.
+        Err(RemoteClientError::Auth) | Err(RemoteClientError::Http { status: 404, .. }) => {}
+        Err(e) => error!(
+            "Failed to report run {} for workspace {}: {}",
+            what, workspace_id, e
+        ),
+    }
+}
+
+/// Tells the board an agent started in this workspace.
+pub async fn report_run_started(client: &RemoteClient, workspace_id: Uuid) {
+    log_run_report_error("start", workspace_id, client.start_run(workspace_id).await);
+}
+
+/// Tells the board the agent in this workspace stopped.
+pub async fn report_run_finished(
+    client: &RemoteClient,
+    workspace_id: Uuid,
+    status: RunStatus,
+    result_summary: Option<String>,
+) {
+    log_run_report_error(
+        "finish",
+        workspace_id,
+        client
+            .finish_run(workspace_id, status, result_summary)
+            .await,
+    );
+}
+
+/// How often the local app tells the board it is online.
+pub const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Sends a heartbeat every [`HEARTBEAT_INTERVAL`] while the app runs, so the
+/// board can show "owner offline" for runs on a machine that went away.
+pub fn spawn_heartbeat(client: RemoteClient) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
+        loop {
+            interval.tick().await;
+            match client.heartbeat().await {
+                Ok(()) | Err(RemoteClientError::Auth) => {}
+                Err(e) => debug!("Heartbeat failed: {}", e),
+            }
+        }
+    })
 }

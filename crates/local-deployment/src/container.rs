@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::anyhow;
+use api_types::RunStatus;
 use async_trait::async_trait;
 use command_group::AsyncGroupChild;
 use db::{
@@ -753,6 +754,34 @@ impl LocalContainerService {
                     })));
                 }
 
+                // Share the end of the run on the board
+                if matches!(
+                    &ctx.execution_process.run_reason,
+                    ExecutionProcessRunReason::CodingAgent
+                ) && let Some(client) = container.remote_client.clone()
+                {
+                    let status = match ctx.execution_process.status {
+                        ExecutionProcessStatus::Completed => RunStatus::Done,
+                        _ => RunStatus::Failed,
+                    };
+                    let summary = match ctx.execution_process.status {
+                        ExecutionProcessStatus::Killed => Some("Stopped".to_string()),
+                        _ => CodingAgentTurn::find_by_execution_process_id(
+                            &container.db.pool,
+                            ctx.execution_process.id,
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|turn| turn.summary),
+                    };
+                    let workspace_id = ctx.workspace.id;
+                    tokio::spawn(async move {
+                        remote_sync::report_run_finished(&client, workspace_id, status, summary)
+                            .await;
+                    });
+                }
+
                 // Sync workspace to remote after CodingAgent execution
                 if matches!(
                     &ctx.execution_process.run_reason,
@@ -1387,6 +1416,16 @@ impl ContainerService for LocalContainerService {
         // Spawn unified exit monitor: watches OS exit and optional executor signal
         let hn = self.spawn_exit_monitor(&execution_process.id, spawned.exit_signal);
         self.add_exit_monitor_handle(execution_process.id, hn).await;
+
+        // Share the run's status on the board (the run itself stays here).
+        if execution_process.run_reason == ExecutionProcessRunReason::CodingAgent
+            && let Some(client) = self.remote_client.clone()
+        {
+            let workspace_id = workspace.id;
+            tokio::spawn(async move {
+                remote_sync::report_run_started(&client, workspace_id).await;
+            });
+        }
 
         Ok(())
     }

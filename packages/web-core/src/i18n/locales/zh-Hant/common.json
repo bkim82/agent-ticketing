@@ -566,5 +566,20 @@
     "submitting": "正在提交回答...",
     "answeredCount": "已回答{{count}}個問題",
     "answeredCount_other": "已回答{{count}}個問題"
+  },
+  "runs": {
+    "action": {
+      "implement": "實作",
+      "security_check": "安全檢查",
+      "code_review": "程式碼審查"
+    },
+    "status": {
+      "queued": "排隊中",
+      "running": "執行中",
+      "done": "已完成",
+      "failed": "失敗"
+    },
+    "ownerOffline": "擁有者離線",
+    "pullRequest": "PR"
   }
 }
