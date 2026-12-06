@@ -37,7 +37,6 @@ use crate::{
     DeploymentImpl,
     error::ApiError,
     middleware::signed_ws::{MaybeSignedWebSocket, SignedWsUpgrade},
-    runtime::relay_registration,
 };
 
 pub fn router() -> Router<DeploymentImpl> {
@@ -98,7 +97,6 @@ pub struct UserSystemInfo {
     /// Capabilities supported per executor (e.g., { "CLAUDE_CODE": ["SESSION_FORK"] })
     pub capabilities: HashMap<String, Vec<BaseAgentCapability>>,
     pub shared_api_base: Option<String>,
-    pub shared_relay_api_base: Option<String>,
     pub preview_proxy_port: Option<u16>,
 }
 
@@ -172,7 +170,6 @@ async fn get_user_system_info(
             caps
         },
         shared_api_base: deployment.remote_info().get_api_base(),
-        shared_relay_api_base: deployment.remote_info().get_relay_api_base(),
         preview_proxy_port: deployment.client_info().get_preview_proxy_port(),
     };
 
@@ -244,20 +241,6 @@ async fn track_config_events(deployment: &DeploymentImpl, old: &Config, new: &Co
 
 async fn handle_config_events(deployment: &DeploymentImpl, old: &Config, new: &Config) {
     track_config_events(deployment, old, new).await;
-
-    let old_host_nickname = relay_registration::clean_host_nickname(old, deployment.user_id());
-    let new_host_nickname = relay_registration::clean_host_nickname(new, deployment.user_id());
-
-    match (old.relay_enabled, new.relay_enabled) {
-        (false, true) => relay_registration::spawn_relay(deployment).await,
-        (true, false) => relay_registration::stop_relay(deployment).await,
-        (true, true) => {
-            if old_host_nickname != new_host_nickname {
-                relay_registration::spawn_relay(deployment).await;
-            }
-        }
-        (false, false) => (),
-    }
 }
 
 async fn get_sound(Path(sound): Path<SoundFile>) -> Result<Response, ApiError> {

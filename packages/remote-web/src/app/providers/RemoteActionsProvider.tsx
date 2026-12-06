@@ -45,7 +45,7 @@ export function RemoteActionsProvider({
   const appRuntime = useAppRuntime();
   const appNavigation = useAppNavigation();
   const queryClient = useQueryClient();
-  const { projectId, hostId } = useParams({ strict: false });
+  const { projectId } = useParams({ strict: false });
   const userCtx = useContext(UserContext);
   const selectedOrgId = useOrganizationStore((s) => s.selectedOrgId);
   const [defaultCreateStatusId, setDefaultCreateStatusId] = useState<
@@ -65,11 +65,11 @@ export function RemoteActionsProvider({
     (options?: ProjectIssueCreateOptions) => {
       if (!projectId) return;
       openKanbanIssueComposer(
-        buildKanbanIssueComposerKey(hostId ?? null, projectId),
+        buildKanbanIssueComposerKey(null, projectId),
         options,
       );
     },
-    [hostId, projectId],
+    [projectId],
   );
 
   const openStatusSelection = useCallback(async () => {
@@ -100,7 +100,7 @@ export function RemoteActionsProvider({
   const executorContext = useMemo<ActionExecutorContext>(
     () => ({
       appRuntime,
-      currentHostId: hostId ?? null,
+      currentHostId: null,
       appNavigation,
       queryClient,
       selectWorkspace: () => {
@@ -133,7 +133,6 @@ export function RemoteActionsProvider({
     }),
     [
       appRuntime,
-      hostId,
       queryClient,
       openStatusSelection,
       openPrioritySelection,

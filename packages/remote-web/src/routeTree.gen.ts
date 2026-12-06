@@ -18,16 +18,9 @@ import { Route as AccountCompleteRouteImport } from './routes/account_.complete'
 import { Route as LoginCompleteRouteImport } from './routes/login_.complete'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as AccountOrganizationsOrgIdRouteImport } from './routes/account_.organizations.$orgId'
-import { Route as HostsHostIdWorkspacesRouteImport } from './routes/hosts.$hostId.workspaces'
 import { Route as InvitationsTokenAcceptRouteImport } from './routes/invitations.$token.accept'
 import { Route as InvitationsTokenCompleteRouteImport } from './routes/invitations.$token.complete'
-import { Route as HostsHostIdWorkspacesWorkspaceIdRouteImport } from './routes/hosts.$hostId.workspaces_.$workspaceId'
-import { Route as HostsHostIdWorkspacesCreateRouteImport } from './routes/hosts.$hostId.workspaces_.create'
 import { Route as ProjectsProjectIdIssuesIssueIdRouteImport } from './routes/projects.$projectId_.issues.$issueId'
-import { Route as HostsHostIdWorkspacesWorkspaceIdVscodeRouteImport } from './routes/hosts.$hostId.workspaces.$workspaceId.vscode'
-import { Route as ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRouteImport } from './routes/projects.$projectId_.hosts.$hostId.workspaces.create.$draftId'
-import { Route as ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRouteImport } from './routes/projects.$projectId_.issues.$issueId_.hosts.$hostId.workspaces.$workspaceId'
-import { Route as ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRouteImport } from './routes/projects.$projectId_.issues.$issueId_.hosts.$hostId.workspaces.create.$draftId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -75,11 +68,6 @@ const AccountOrganizationsOrgIdRoute =
     path: '/account/organizations/$orgId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const HostsHostIdWorkspacesRoute = HostsHostIdWorkspacesRouteImport.update({
-  id: '/hosts/$hostId/workspaces',
-  path: '/hosts/$hostId/workspaces',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const InvitationsTokenAcceptRoute = InvitationsTokenAcceptRouteImport.update({
   id: '/invitations/$token/accept',
   path: '/invitations/$token/accept',
@@ -91,52 +79,12 @@ const InvitationsTokenCompleteRoute =
     path: '/invitations/$token/complete',
     getParentRoute: () => rootRouteImport,
   } as any)
-const HostsHostIdWorkspacesWorkspaceIdRoute =
-  HostsHostIdWorkspacesWorkspaceIdRouteImport.update({
-    id: '/hosts/$hostId/workspaces_/$workspaceId',
-    path: '/hosts/$hostId/workspaces/$workspaceId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const HostsHostIdWorkspacesCreateRoute =
-  HostsHostIdWorkspacesCreateRouteImport.update({
-    id: '/hosts/$hostId/workspaces_/create',
-    path: '/hosts/$hostId/workspaces/create',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ProjectsProjectIdIssuesIssueIdRoute =
   ProjectsProjectIdIssuesIssueIdRouteImport.update({
     id: '/projects/$projectId_/issues/$issueId',
     path: '/projects/$projectId/issues/$issueId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const HostsHostIdWorkspacesWorkspaceIdVscodeRoute =
-  HostsHostIdWorkspacesWorkspaceIdVscodeRouteImport.update({
-    id: '/$workspaceId/vscode',
-    path: '/$workspaceId/vscode',
-    getParentRoute: () => HostsHostIdWorkspacesRoute,
-  } as any)
-const ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute =
-  ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRouteImport.update({
-    id: '/projects/$projectId_/hosts/$hostId/workspaces/create/$draftId',
-    path: '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute =
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRouteImport.update(
-    {
-      id: '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/$workspaceId',
-      path: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId',
-      getParentRoute: () => rootRouteImport,
-    } as any,
-  )
-const ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute =
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRouteImport.update(
-    {
-      id: '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/create/$draftId',
-      path: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId',
-      getParentRoute: () => rootRouteImport,
-    } as any,
-  )
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -148,16 +96,9 @@ export interface FileRoutesByFullPath {
   '/login/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/hosts/$hostId/workspaces': typeof HostsHostIdWorkspacesRouteWithChildren
   '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
   '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
-  '/hosts/$hostId/workspaces/$workspaceId': typeof HostsHostIdWorkspacesWorkspaceIdRoute
-  '/hosts/$hostId/workspaces/create': typeof HostsHostIdWorkspacesCreateRoute
   '/projects/$projectId/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
-  '/hosts/$hostId/workspaces/$workspaceId/vscode': typeof HostsHostIdWorkspacesWorkspaceIdVscodeRoute
-  '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute
-  '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute
-  '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -169,16 +110,9 @@ export interface FileRoutesByTo {
   '/login/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/hosts/$hostId/workspaces': typeof HostsHostIdWorkspacesRouteWithChildren
   '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
   '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
-  '/hosts/$hostId/workspaces/$workspaceId': typeof HostsHostIdWorkspacesWorkspaceIdRoute
-  '/hosts/$hostId/workspaces/create': typeof HostsHostIdWorkspacesCreateRoute
   '/projects/$projectId/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
-  '/hosts/$hostId/workspaces/$workspaceId/vscode': typeof HostsHostIdWorkspacesWorkspaceIdVscodeRoute
-  '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute
-  '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute
-  '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -191,16 +125,9 @@ export interface FileRoutesById {
   '/login_/complete': typeof LoginCompleteRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/account_/organizations/$orgId': typeof AccountOrganizationsOrgIdRoute
-  '/hosts/$hostId/workspaces': typeof HostsHostIdWorkspacesRouteWithChildren
   '/invitations/$token/accept': typeof InvitationsTokenAcceptRoute
   '/invitations/$token/complete': typeof InvitationsTokenCompleteRoute
-  '/hosts/$hostId/workspaces_/$workspaceId': typeof HostsHostIdWorkspacesWorkspaceIdRoute
-  '/hosts/$hostId/workspaces_/create': typeof HostsHostIdWorkspacesCreateRoute
   '/projects/$projectId_/issues/$issueId': typeof ProjectsProjectIdIssuesIssueIdRoute
-  '/hosts/$hostId/workspaces/$workspaceId/vscode': typeof HostsHostIdWorkspacesWorkspaceIdVscodeRoute
-  '/projects/$projectId_/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute
-  '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/$workspaceId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute
-  '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/create/$draftId': typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -214,16 +141,9 @@ export interface FileRouteTypes {
     | '/login/complete'
     | '/projects/$projectId'
     | '/account/organizations/$orgId'
-    | '/hosts/$hostId/workspaces'
     | '/invitations/$token/accept'
     | '/invitations/$token/complete'
-    | '/hosts/$hostId/workspaces/$workspaceId'
-    | '/hosts/$hostId/workspaces/create'
     | '/projects/$projectId/issues/$issueId'
-    | '/hosts/$hostId/workspaces/$workspaceId/vscode'
-    | '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId'
-    | '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId'
-    | '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -235,16 +155,9 @@ export interface FileRouteTypes {
     | '/login/complete'
     | '/projects/$projectId'
     | '/account/organizations/$orgId'
-    | '/hosts/$hostId/workspaces'
     | '/invitations/$token/accept'
     | '/invitations/$token/complete'
-    | '/hosts/$hostId/workspaces/$workspaceId'
-    | '/hosts/$hostId/workspaces/create'
     | '/projects/$projectId/issues/$issueId'
-    | '/hosts/$hostId/workspaces/$workspaceId/vscode'
-    | '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId'
-    | '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId'
-    | '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId'
   id:
     | '__root__'
     | '/'
@@ -256,16 +169,9 @@ export interface FileRouteTypes {
     | '/login_/complete'
     | '/projects/$projectId'
     | '/account_/organizations/$orgId'
-    | '/hosts/$hostId/workspaces'
     | '/invitations/$token/accept'
     | '/invitations/$token/complete'
-    | '/hosts/$hostId/workspaces_/$workspaceId'
-    | '/hosts/$hostId/workspaces_/create'
     | '/projects/$projectId_/issues/$issueId'
-    | '/hosts/$hostId/workspaces/$workspaceId/vscode'
-    | '/projects/$projectId_/hosts/$hostId/workspaces/create/$draftId'
-    | '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/$workspaceId'
-    | '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/create/$draftId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -278,15 +184,9 @@ export interface RootRouteChildren {
   LoginCompleteRoute: typeof LoginCompleteRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   AccountOrganizationsOrgIdRoute: typeof AccountOrganizationsOrgIdRoute
-  HostsHostIdWorkspacesRoute: typeof HostsHostIdWorkspacesRouteWithChildren
   InvitationsTokenAcceptRoute: typeof InvitationsTokenAcceptRoute
   InvitationsTokenCompleteRoute: typeof InvitationsTokenCompleteRoute
-  HostsHostIdWorkspacesWorkspaceIdRoute: typeof HostsHostIdWorkspacesWorkspaceIdRoute
-  HostsHostIdWorkspacesCreateRoute: typeof HostsHostIdWorkspacesCreateRoute
   ProjectsProjectIdIssuesIssueIdRoute: typeof ProjectsProjectIdIssuesIssueIdRoute
-  ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute: typeof ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute: typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute: typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -354,13 +254,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountOrganizationsOrgIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/hosts/$hostId/workspaces': {
-      id: '/hosts/$hostId/workspaces'
-      path: '/hosts/$hostId/workspaces'
-      fullPath: '/hosts/$hostId/workspaces'
-      preLoaderRoute: typeof HostsHostIdWorkspacesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/invitations/$token/accept': {
       id: '/invitations/$token/accept'
       path: '/invitations/$token/accept'
@@ -375,20 +268,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationsTokenCompleteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/hosts/$hostId/workspaces_/$workspaceId': {
-      id: '/hosts/$hostId/workspaces_/$workspaceId'
-      path: '/hosts/$hostId/workspaces/$workspaceId'
-      fullPath: '/hosts/$hostId/workspaces/$workspaceId'
-      preLoaderRoute: typeof HostsHostIdWorkspacesWorkspaceIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/hosts/$hostId/workspaces_/create': {
-      id: '/hosts/$hostId/workspaces_/create'
-      path: '/hosts/$hostId/workspaces/create'
-      fullPath: '/hosts/$hostId/workspaces/create'
-      preLoaderRoute: typeof HostsHostIdWorkspacesCreateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/projects/$projectId_/issues/$issueId': {
       id: '/projects/$projectId_/issues/$issueId'
       path: '/projects/$projectId/issues/$issueId'
@@ -396,50 +275,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdIssuesIssueIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/hosts/$hostId/workspaces/$workspaceId/vscode': {
-      id: '/hosts/$hostId/workspaces/$workspaceId/vscode'
-      path: '/$workspaceId/vscode'
-      fullPath: '/hosts/$hostId/workspaces/$workspaceId/vscode'
-      preLoaderRoute: typeof HostsHostIdWorkspacesWorkspaceIdVscodeRouteImport
-      parentRoute: typeof HostsHostIdWorkspacesRoute
-    }
-    '/projects/$projectId_/hosts/$hostId/workspaces/create/$draftId': {
-      id: '/projects/$projectId_/hosts/$hostId/workspaces/create/$draftId'
-      path: '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId'
-      fullPath: '/projects/$projectId/hosts/$hostId/workspaces/create/$draftId'
-      preLoaderRoute: typeof ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/$workspaceId': {
-      id: '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/$workspaceId'
-      path: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId'
-      fullPath: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/$workspaceId'
-      preLoaderRoute: typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/create/$draftId': {
-      id: '/projects/$projectId_/issues/$issueId_/hosts/$hostId/workspaces/create/$draftId'
-      path: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId'
-      fullPath: '/projects/$projectId/issues/$issueId/hosts/$hostId/workspaces/create/$draftId'
-      preLoaderRoute: typeof ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
-
-interface HostsHostIdWorkspacesRouteChildren {
-  HostsHostIdWorkspacesWorkspaceIdVscodeRoute: typeof HostsHostIdWorkspacesWorkspaceIdVscodeRoute
-}
-
-const HostsHostIdWorkspacesRouteChildren: HostsHostIdWorkspacesRouteChildren = {
-  HostsHostIdWorkspacesWorkspaceIdVscodeRoute:
-    HostsHostIdWorkspacesWorkspaceIdVscodeRoute,
-}
-
-const HostsHostIdWorkspacesRouteWithChildren =
-  HostsHostIdWorkspacesRoute._addFileChildren(
-    HostsHostIdWorkspacesRouteChildren,
-  )
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -451,18 +288,9 @@ const rootRouteChildren: RootRouteChildren = {
   LoginCompleteRoute: LoginCompleteRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   AccountOrganizationsOrgIdRoute: AccountOrganizationsOrgIdRoute,
-  HostsHostIdWorkspacesRoute: HostsHostIdWorkspacesRouteWithChildren,
   InvitationsTokenAcceptRoute: InvitationsTokenAcceptRoute,
   InvitationsTokenCompleteRoute: InvitationsTokenCompleteRoute,
-  HostsHostIdWorkspacesWorkspaceIdRoute: HostsHostIdWorkspacesWorkspaceIdRoute,
-  HostsHostIdWorkspacesCreateRoute: HostsHostIdWorkspacesCreateRoute,
   ProjectsProjectIdIssuesIssueIdRoute: ProjectsProjectIdIssuesIssueIdRoute,
-  ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute:
-    ProjectsProjectIdHostsHostIdWorkspacesCreateDraftIdRoute,
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute:
-    ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesWorkspaceIdRoute,
-  ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute:
-    ProjectsProjectIdIssuesIssueIdHostsHostIdWorkspacesCreateDraftIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

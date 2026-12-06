@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   MOBILE_TABS,
   Navbar,
@@ -110,7 +110,6 @@ export function RemoteNavbarContainer({
   mobileUserSlot,
 }: RemoteNavbarContainerProps) {
   const location = useLocation();
-  const { hostId } = useParams({ strict: false });
   const mobileWorkspaceTitle = useMobileWorkspaceTitle((s) => s.title);
   const { executeAction } = useActions();
   const { workspace: selectedWorkspace } = useWorkspaceContext();
@@ -195,16 +194,10 @@ export function RemoteNavbarContainer({
         to: "/projects/$projectId",
         params: { projectId },
       });
-    } else if (isOnWorkspaceView) {
-      if (!hostId) {
-        navigate({ to: "/" });
-        return;
-      }
-      navigate({ to: "/hosts/$hostId/workspaces", params: { hostId } });
     } else {
       navigate({ to: "/" });
     }
-  }, [navigate, hostId, isOnProjectPage, projectId, isOnWorkspaceView]);
+  }, [navigate, isOnProjectPage, projectId]);
 
   const handleOpenSettings = useCallback(() => {
     SettingsDialog.show();

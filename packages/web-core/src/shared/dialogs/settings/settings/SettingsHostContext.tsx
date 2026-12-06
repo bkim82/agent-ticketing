@@ -6,22 +6,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { listRelayHosts } from '@/shared/lib/remoteApi';
-import { useAppRuntime, type AppRuntime } from '@/shared/hooks/useAppRuntime';
-import { useAuth } from '@/shared/hooks/auth/useAuth';
-import { useHostId } from '@/shared/providers/HostIdProvider';
+import { useAppRuntime } from '@/shared/hooks/useAppRuntime';
 import {
   createMachineClient,
   type MachineClient,
   type MachineTarget,
 } from '@/shared/lib/machineClient';
-import {
-  useRemoteCloudHostsState,
-  type RemoteCloudHost,
-} from '@/shared/hooks/useRemoteCloudHosts';
-import { listPairedRelayHosts } from '@/shared/lib/relayPairingStorage';
 
 export type SettingsHostTargetId = 'local' | string;
 
@@ -42,55 +33,6 @@ const SettingsHostContext = createContext<SettingsHostContextValue | null>(
   null
 );
 
-function toLocalRuntimeTargets(
-  remoteHosts: RemoteCloudHost[],
-  getLabel: (key: string, defaultValue: string) => string
-): SettingsHostTarget[] {
-  return [
-    {
-      id: 'local',
-      apiHostId: null,
-      label: getLabel('settings.hostPicker.thisMachine', 'This machine'),
-      description: getLabel('settings.hostPicker.localHost', 'Local host'),
-      kind: 'local',
-    },
-    ...remoteHosts.map((host) => ({
-      id: host.id,
-      apiHostId: host.id,
-      label: host.name,
-      description: getLabel('settings.hostPicker.remoteHost', 'Remote host'),
-      status:
-        host.status === 'online' ? ('online' as const) : ('offline' as const),
-      kind: 'remote' as const,
-    })),
-  ];
-}
-
-function getInitialHostId(
-  hosts: SettingsHostTarget[],
-  runtime: AppRuntime,
-  routeHostId: string | null,
-  initialHostId?: SettingsHostTargetId
-): SettingsHostTargetId | null {
-  if (initialHostId && hosts.some((host) => host.id === initialHostId)) {
-    return initialHostId;
-  }
-
-  if (routeHostId && hosts.some((host) => host.id === routeHostId)) {
-    return routeHostId;
-  }
-
-  if (runtime === 'local') {
-    return (
-      hosts.find((host) => host.id === 'local')?.id ?? hosts[0]?.id ?? null
-    );
-  }
-
-  return (
-    hosts.find((host) => host.status === 'online')?.id ?? hosts[0]?.id ?? null
-  );
-}
-
 export function SettingsHostProvider({
   initialHostId,
   children,
@@ -100,77 +42,40 @@ export function SettingsHostProvider({
 }) {
   const { t } = useTranslation('settings');
   const runtime = useAppRuntime();
-  const routeHostId = useHostId();
-  const { isSignedIn } = useAuth();
-  const { data: localRemoteHosts } = useRemoteCloudHostsState();
-  const { data: relayHosts = [], isLoading: relayHostsLoading } = useQuery({
-    queryKey: ['settings-dialog', 'relay-hosts'],
-    queryFn: listRelayHosts,
-    enabled: runtime === 'remote' && isSignedIn,
-    staleTime: 30_000,
-  });
-  const { data: pairedRelayHosts = [], isLoading: pairedRelayHostsLoading } =
-    useQuery({
-      queryKey: ['settings-dialog', 'paired-relay-hosts'],
-      queryFn: async () => {
-        try {
-          return await listPairedRelayHosts();
-        } catch {
-          return [];
-        }
-      },
-      enabled: runtime === 'remote' && isSignedIn,
-      staleTime: 5_000,
-    });
-  const hostsResolved = useMemo(() => {
-    if (runtime === 'local') {
-      return true;
-    }
 
-    if (!isSignedIn) {
-      return true;
-    }
-
-    return !relayHostsLoading && !pairedRelayHostsLoading;
-  }, [isSignedIn, pairedRelayHostsLoading, relayHostsLoading, runtime]);
-
+  // Machine settings can only be edited on the machine itself.
   const availableHosts = useMemo<SettingsHostTarget[]>(() => {
-    if (runtime === 'local') {
-      return toLocalRuntimeTargets(localRemoteHosts?.hosts ?? [], t);
+    if (runtime !== 'local') {
+      return [];
     }
-
-    const pairedHostIds = new Set(pairedRelayHosts.map((host) => host.host_id));
-    return relayHosts
-      .filter((host) => pairedHostIds.has(host.id))
-      .map((host) => ({
-        id: host.id,
-        apiHostId: host.id,
-        label: host.name,
-        description: t('settings.hostPicker.remoteHost', 'Remote host'),
-        status:
-          host.status === 'online' ? ('online' as const) : ('offline' as const),
-        kind: 'remote',
-      }));
-  }, [localRemoteHosts?.hosts, pairedRelayHosts, relayHosts, runtime, t]);
+    return [
+      {
+        id: 'local',
+        apiHostId: null,
+        label: t('settings.hostPicker.thisMachine', 'This machine'),
+        description: t('settings.hostPicker.localHost', 'Local host'),
+        kind: 'local',
+      },
+    ];
+  }, [runtime, t]);
 
   const [selectedHostId, setSelectedHostId] =
     useState<SettingsHostTargetId | null>(null);
 
   useEffect(() => {
-    const nextHostId = getInitialHostId(
-      availableHosts,
-      runtime,
-      routeHostId,
-      initialHostId
-    );
-
     setSelectedHostId((current) => {
       if (current && availableHosts.some((host) => host.id === current)) {
         return current;
       }
-      return nextHostId;
+      if (
+        initialHostId &&
+        availableHosts.some((host) => host.id === initialHostId)
+      ) {
+        return initialHostId;
+      }
+      return availableHosts[0]?.id ?? null;
     });
-  }, [availableHosts, initialHostId, routeHostId, runtime]);
+  }, [availableHosts, initialHostId]);
 
   const selectedHost = useMemo(
     () => availableHosts.find((host) => host.id === selectedHostId) ?? null,
@@ -180,12 +85,12 @@ export function SettingsHostProvider({
   const value = useMemo<SettingsHostContextValue>(
     () => ({
       availableHosts,
-      hostsResolved,
+      hostsResolved: true,
       selectedHostId,
       selectedHost,
       setSelectedHostId,
     }),
-    [availableHosts, hostsResolved, selectedHost, selectedHostId]
+    [availableHosts, selectedHost, selectedHostId]
   );
 
   return (

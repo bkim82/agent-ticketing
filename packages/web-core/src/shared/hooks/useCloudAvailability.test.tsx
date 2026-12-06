@@ -4,53 +4,32 @@ import {
   CloudAvailabilityProvider,
   getCloudAvailability,
   useCloudAvailable,
-  useRelayAvailable,
   type CloudAvailability,
 } from './useCloudAvailability';
 
 describe('getCloudAvailability', () => {
   it('has no cloud when /api/info reports no address', () => {
-    expect(
-      getCloudAvailability({
-        shared_api_base: null,
-        shared_relay_api_base: null,
-      })
-    ).toEqual({ cloud: false, relay: false });
-    expect(getCloudAvailability({})).toEqual({ cloud: false, relay: false });
+    expect(getCloudAvailability({ shared_api_base: null })).toEqual({
+      cloud: false,
+    });
+    expect(getCloudAvailability({})).toEqual({ cloud: false });
   });
 
   it('treats an empty or blank address as not configured', () => {
-    expect(
-      getCloudAvailability({
-        shared_api_base: '  ',
-        shared_relay_api_base: 'http://localhost:8082',
-      })
-    ).toEqual({ cloud: false, relay: false });
+    expect(getCloudAvailability({ shared_api_base: '  ' })).toEqual({
+      cloud: false,
+    });
   });
 
-  it('has a cloud but no relay when only the API address is set', () => {
+  it('has a cloud when the API address is set', () => {
     expect(
-      getCloudAvailability({
-        shared_api_base: 'http://localhost:3000',
-        shared_relay_api_base: null,
-      })
-    ).toEqual({ cloud: true, relay: false });
-  });
-
-  it('has both when a self-hoster sets both addresses', () => {
-    expect(
-      getCloudAvailability({
-        shared_api_base: 'http://localhost:3000',
-        shared_relay_api_base: 'http://localhost:8082',
-      })
-    ).toEqual({ cloud: true, relay: true });
+      getCloudAvailability({ shared_api_base: 'http://localhost:3000' })
+    ).toEqual({ cloud: true });
   });
 });
 
 function Probe() {
-  return (
-    <span>{`cloud=${useCloudAvailable()} relay=${useRelayAvailable()}`}</span>
-  );
+  return <span>{`cloud=${useCloudAvailable()}`}</span>;
 }
 
 function render(value?: CloudAvailability) {
@@ -67,15 +46,11 @@ function render(value?: CloudAvailability) {
 
 describe('useCloudAvailable', () => {
   it('reports no cloud without a provider', () => {
-    expect(render()).toContain('cloud=false relay=false');
+    expect(render()).toContain('cloud=false');
   });
 
   it('reads the provided availability', () => {
-    expect(render({ cloud: true, relay: false })).toContain(
-      'cloud=true relay=false'
-    );
-    expect(render({ cloud: true, relay: true })).toContain(
-      'cloud=true relay=true'
-    );
+    expect(render({ cloud: true })).toContain('cloud=true');
+    expect(render({ cloud: false })).toContain('cloud=false');
   });
 });

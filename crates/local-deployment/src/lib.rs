@@ -1,19 +1,13 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, OnceLock},
-};
+use std::{collections::HashMap, sync::Arc};
 
 use api_types::LoginStatus;
 use async_trait::async_trait;
 use client_info::ClientInfo;
 use db::DBService;
-use deployment::{Deployment, DeploymentError, RelayHostsNotConfigured, RemoteClientNotConfigured};
+use deployment::{Deployment, DeploymentError, RemoteClientNotConfigured};
 use executors::profile::ExecutorConfigs;
 use git::GitService;
 use preview_proxy::PreviewProxyService;
-use relay_control::{RelayControl, signing::RelaySigningService};
-use relay_hosts::RelayHosts;
-use relay_webrtc::WebRtcHost;
 use remote_info::RemoteInfo;
 use services::services::{
     analytics::{AnalyticsConfig, AnalyticsContext, AnalyticsService, generate_user_id},
@@ -33,9 +27,8 @@ use services::services::{
 };
 use tokio::sync::{Notify, RwLock};
 use tokio_util::sync::CancellationToken;
-use trusted_key_auth::runtime::TrustedKeyAuthRuntime;
 use utils::{
-    assets::{config_path, credentials_path, server_signing_key_path, trusted_keys_path},
+    assets::{config_path, credentials_path},
     msg_store::MsgStore,
 };
 use uuid::Uuid;
@@ -67,16 +60,9 @@ pub struct LocalDeployment {
     remote_client: Result<RemoteClient, RemoteClientNotConfigured>,
     auth_context: AuthContext,
     oauth_handoffs: Arc<RwLock<HashMap<Uuid, PendingHandoff>>>,
-    trusted_key_auth: TrustedKeyAuthRuntime,
-    relay_signing: RelaySigningService,
-    relay_control: Arc<RelayControl>,
     client_info: ClientInfo,
     remote_info: RemoteInfo,
     preview_proxy: PreviewProxyService,
-    relay_hosts: Option<Arc<RelayHosts>>,
-    shutdown: CancellationToken,
-    webrtc_host: OnceLock<Arc<WebRtcHost>>,
-    ssh_config: Arc<russh::server::Config>,
     pty: PtyService,
     pr_sync_notify: Arc<Notify>,
 }
@@ -94,7 +80,7 @@ fn non_empty(value: Option<String>) -> Option<String> {
 
 #[async_trait]
 impl Deployment for LocalDeployment {
-    async fn new(shutdown: CancellationToken) -> Result<Self, DeploymentError> {
+    async fn new(_shutdown: CancellationToken) -> Result<Self, DeploymentError> {
         // Run one-time process logs migration from DB to filesystem
         services::services::execution_process::migrate_execution_logs_to_files()
             .await
@@ -177,18 +163,11 @@ impl Deployment for LocalDeployment {
         // release builds compile with these set to "" so .env can't fill them in.
         let api_base = non_empty(std::env::var("VK_SHARED_API_BASE").ok())
             .or_else(|| non_empty(option_env!("VK_SHARED_API_BASE").map(String::from)));
-        let relay_api_base = non_empty(std::env::var("VK_SHARED_RELAY_API_BASE").ok())
-            .or_else(|| non_empty(option_env!("VK_SHARED_RELAY_API_BASE").map(String::from)));
         let remote_info = RemoteInfo::new();
         if let Some(api_base) = api_base.clone() {
             remote_info
                 .set_api_base(api_base)
                 .expect("api_base already set");
-        }
-        if let Some(relay_api_base) = relay_api_base {
-            remote_info
-                .set_relay_api_base(relay_api_base)
-                .expect("relay_api_base already set");
         }
 
         let remote_client = match remote_info.get_api_base() {
@@ -209,14 +188,8 @@ impl Deployment for LocalDeployment {
         };
 
         let oauth_handoffs = Arc::new(RwLock::new(HashMap::new()));
-        let trusted_key_auth = TrustedKeyAuthRuntime::new(trusted_keys_path());
-        let relay_signing = RelaySigningService::load_or_generate(&server_signing_key_path())
-            .expect("Failed to load or generate server signing key");
-        let relay_control = Arc::new(RelayControl::new());
         let client_info = ClientInfo::new();
         let preview_proxy = PreviewProxyService::new();
-
-        let ssh_config = embedded_ssh::config::build_config(relay_signing.signing_key());
 
         // We need to make analytics accessible to the ContainerService
         // TODO: Handle this more gracefully
@@ -244,18 +217,6 @@ impl Deployment for LocalDeployment {
         let file_search_cache = Arc::new(FileSearchCache::new());
 
         let pty = PtyService::new();
-        let relay_hosts = match remote_client.clone().ok() {
-            Some(remote_client) => Some(Arc::new(
-                RelayHosts::load(
-                    remote_client,
-                    remote_info.clone(),
-                    relay_signing.clone(),
-                    shutdown.child_token(),
-                )
-                .await,
-            )),
-            None => None,
-        };
         let pr_sync_notify = Arc::new(Notify::new());
         {
             let db = db.clone();
@@ -286,16 +247,9 @@ impl Deployment for LocalDeployment {
             remote_client,
             auth_context,
             oauth_handoffs,
-            trusted_key_auth,
-            relay_signing,
-            relay_control,
             client_info,
             remote_info,
             preview_proxy,
-            relay_hosts,
-            shutdown,
-            webrtc_host: OnceLock::new(),
-            ssh_config,
             pty,
             pr_sync_notify,
         };
@@ -359,14 +313,6 @@ impl Deployment for LocalDeployment {
         &self.auth_context
     }
 
-    fn relay_control(&self) -> &Arc<RelayControl> {
-        &self.relay_control
-    }
-
-    fn relay_signing(&self) -> &RelaySigningService {
-        &self.relay_signing
-    }
-
     fn client_info(&self) -> &ClientInfo {
         &self.client_info
     }
@@ -378,27 +324,9 @@ impl Deployment for LocalDeployment {
     fn preview_proxy(&self) -> &PreviewProxyService {
         &self.preview_proxy
     }
-
-    fn relay_hosts(&self) -> Result<&Arc<RelayHosts>, RelayHostsNotConfigured> {
-        self.relay_hosts.as_ref().ok_or(RelayHostsNotConfigured)
-    }
-
-    fn trusted_key_auth(&self) -> &TrustedKeyAuthRuntime {
-        &self.trusted_key_auth
-    }
 }
 
 impl LocalDeployment {
-    pub fn webrtc_host(&self) -> Option<Arc<WebRtcHost>> {
-        let local_addr = self.client_info.get_server_addr()?;
-
-        Some(
-            self.webrtc_host
-                .get_or_init(|| Arc::new(WebRtcHost::new(local_addr, self.shutdown.child_token())))
-                .clone(),
-        )
-    }
-
     pub fn workspace_manager(&self) -> &WorkspaceManager {
         &self.workspace_manager
     }
@@ -483,10 +411,6 @@ impl LocalDeployment {
 
     pub fn pty(&self) -> &PtyService {
         &self.pty
-    }
-
-    pub fn ssh_config(&self) -> &Arc<russh::server::Config> {
-        &self.ssh_config
     }
 
     pub fn trigger_pr_sync(&self) {

@@ -87,7 +87,6 @@
           "self-hosting/overview",
           "self-hosting/deploy-docker",
           "self-hosting/local-development",
-          "remote-access",
           {
             "group": "Self-hosted cloud",
             "pages": [
@@ -166,10 +165,6 @@
     {
       "source": "/workspaces/preview",
       "destination": "/browser-testing"
-    },
-    {
-      "source": "/remote-control",
-      "destination": "/remote-access"
     }
   ],
   "footer": {

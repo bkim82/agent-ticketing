@@ -21,7 +21,11 @@ interface WorkspaceProviderProps {
 }
 
 export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
-  const { workspaceId } = useParams({ strict: false });
+  // Typed loosely: this provider is shared with the web app, whose routes
+  // have no workspace pages.
+  const { workspaceId } = useParams({ strict: false }) as {
+    workspaceId?: string;
+  };
   const appNavigation = useAppNavigation();
   const currentDestination = useCurrentAppDestination();
   const queryClient = useQueryClient();

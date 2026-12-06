@@ -2,20 +2,17 @@ import { type ReactNode, useContext } from 'react';
 import { createHmrContext } from '@/shared/lib/hmrContext';
 
 /**
- * Whether this app has a cloud (and a relay) to talk to.
+ * Whether this app has a shared server to talk to.
  *
- * The hosted cloud has shut down, so a build may have no cloud address. The
- * local app learns it at runtime from `/api/info` (`shared_api_base` and
- * `shared_relay_api_base`), which self-hosters set with `VK_SHARED_API_BASE`
- * and `VK_SHARED_RELAY_API_BASE`. The remote web app is served by the cloud
- * itself, so it always has both.
+ * The local app learns it at runtime from `/api/info` (`shared_api_base`),
+ * set with `VK_SHARED_API_BASE`. The remote web app is served by the shared
+ * server itself, so it always has one.
  */
 export interface CloudAvailability {
   cloud: boolean;
-  relay: boolean;
 }
 
-export const NO_CLOUD: CloudAvailability = { cloud: false, relay: false };
+export const NO_CLOUD: CloudAvailability = { cloud: false };
 
 function isSet(value: string | null | undefined): boolean {
   return !!value && value.trim() !== '';
@@ -23,10 +20,8 @@ function isSet(value: string | null | undefined): boolean {
 
 export function getCloudAvailability(info: {
   shared_api_base?: string | null;
-  shared_relay_api_base?: string | null;
 }): CloudAvailability {
-  const cloud = isSet(info.shared_api_base);
-  return { cloud, relay: cloud && isSet(info.shared_relay_api_base) };
+  return { cloud: isSet(info.shared_api_base) };
 }
 
 const CloudAvailabilityContext = createHmrContext<CloudAvailability>(
@@ -51,9 +46,4 @@ export function CloudAvailabilityProvider({
 /** True only when a cloud address is configured. Gate every cloud feature on this. */
 export function useCloudAvailable(): boolean {
   return useContext(CloudAvailabilityContext).cloud;
-}
-
-/** True only when both a cloud and a relay address are configured. */
-export function useRelayAvailable(): boolean {
-  return useContext(CloudAvailabilityContext).relay;
 }

@@ -14,7 +14,6 @@ use api_types::{
     UpdateNotificationRequest, UpdateProjectRequest, UpdateProjectStatusRequest, UpdateTagRequest,
     User, UserData, Workspace,
 };
-use relay_types::{CreateRemoteSessionResponse, ListRelayHostsResponse, RelayHost};
 use remote::{
     routes::{
         all_mutation_definitions,
@@ -104,9 +103,6 @@ fn export_shapes() -> String {
         SortDirection::decl(),
         UserData::decl(),
         User::decl(),
-        RelayHost::decl(),
-        ListRelayHostsResponse::decl(),
-        CreateRemoteSessionResponse::decl(),
         MemberRole::decl(),
         OrganizationMember::decl(),
         // Mutation request types

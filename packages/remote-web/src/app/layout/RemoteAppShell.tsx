@@ -6,9 +6,9 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { siDiscord, siGithub } from "simple-icons";
-import { AppBar, type AppBarHostStatus } from "@vibe/ui/components/AppBar";
+import { AppBar } from "@vibe/ui/components/AppBar";
 import { XIcon, PlusIcon, HouseIcon, KanbanIcon } from "@phosphor-icons/react";
 import { MobileDrawer } from "@vibe/ui/components/MobileDrawer";
 import type { Project } from "shared/remote-types";
@@ -20,17 +20,12 @@ import { useOrganizationStore } from "@/shared/stores/useOrganizationStore";
 import { useDiscordOnlineCount } from "@/shared/hooks/useDiscordOnlineCount";
 import { useGitHubStars } from "@/shared/hooks/useGitHubStars";
 import { AppBarNotificationBellContainer } from "@/pages/workspaces/AppBarNotificationBellContainer";
-import { SettingsDialog } from "@/shared/dialogs/settings/SettingsDialog";
 import { CommandBarDialog } from "@/shared/dialogs/command-bar/CommandBarDialog";
 import { useCommandBarShortcut } from "@/shared/hooks/useCommandBarShortcut";
 import { listOrganizationProjects } from "@remote/shared/lib/api";
 import { RemoteAppBarUserPopoverContainer } from "@remote/app/layout/RemoteAppBarUserPopoverContainer";
 import { RemoteNavbarContainer } from "@remote/app/layout/RemoteNavbarContainer";
 import { RemoteDesktopNavbar } from "@remote/app/layout/RemoteDesktopNavbar";
-import {
-  resolveRelayNavigationHostId,
-  useRelayAppBarHosts,
-} from "@remote/shared/hooks/useRelayAppBarHosts";
 import {
   CreateRemoteProjectDialog,
   type CreateRemoteProjectResult,
@@ -41,20 +36,9 @@ interface RemoteAppShellProps {
   children: ReactNode;
 }
 
-function getHostInitials(name: string): string {
-  const trimmed = name.trim();
-  if (!trimmed) return "??";
-  const words = trimmed.split(/\s+/);
-  if (words.length >= 2) {
-    return (words[0][0] + words[1][0]).toUpperCase();
-  }
-  return trimmed.slice(0, 2).toUpperCase();
-}
-
 export function RemoteAppShell({ children }: RemoteAppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { hostId: routeHostId } = useParams({ strict: false });
   const { isSignedIn } = useAuth();
   const isWorkspaceContextRoute = location.pathname.includes("/workspaces");
   const isProjectRoute = /^\/projects\/[^/]+/.test(location.pathname);
@@ -127,18 +111,12 @@ export function RemoteAppShell({ children }: RemoteAppShellProps) {
 
   const { data: onlineCount } = useDiscordOnlineCount();
   const { data: starCount } = useGitHubStars();
-  const { hosts: relayHosts } = useRelayAppBarHosts(isSignedIn);
 
   const selectedOrgName =
     organizations.find((organization) => organization.id === selectedOrgId)
       ?.name ?? null;
 
   const isWorkspacesActive = location.pathname.includes("/workspaces");
-  const activeHostId = routeHostId ?? null;
-  const preferredHostId = useMemo(
-    () => resolveRelayNavigationHostId(relayHosts, { routeHostId }),
-    [relayHosts, routeHostId],
-  );
 
   const activeProjectId = useMemo(() => {
     const segments = location.pathname.split("/").filter(Boolean);
@@ -150,24 +128,9 @@ export function RemoteAppShell({ children }: RemoteAppShellProps) {
     return segments[projectSegmentIndex + 1] ?? null;
   }, [location.pathname]);
 
-  const openRelaySettings = useCallback((hostId?: string) => {
-    void SettingsDialog.show({
-      initialSection: "relay",
-      ...(hostId ? { initialState: { hostId } } : {}),
-    });
-  }, []);
-
   const handleWorkspacesClick = useCallback(() => {
-    if (preferredHostId) {
-      navigate({
-        to: "/hosts/$hostId/workspaces",
-        params: { hostId: preferredHostId },
-      });
-      return;
-    }
-
-    openRelaySettings();
-  }, [navigate, openRelaySettings, preferredHostId]);
+    navigate({ to: "/" });
+  }, [navigate]);
 
   const handleProjectClick = useCallback(
     (projectId: string) => {
@@ -208,29 +171,6 @@ export function RemoteAppShell({ children }: RemoteAppShellProps) {
     }
   }, [activeOrganizationId, navigate, projectsQuery]);
 
-  const handleHostClick = useCallback(
-    (hostId: string, status: AppBarHostStatus) => {
-      if (status === "online") {
-        navigate({
-          to: "/hosts/$hostId/workspaces",
-          params: { hostId },
-        });
-        return;
-      }
-
-      if (status !== "unpaired") {
-        return;
-      }
-
-      openRelaySettings(hostId);
-    },
-    [navigate, openRelaySettings],
-  );
-
-  const handlePairHostClick = useCallback(() => {
-    openRelaySettings();
-  }, [openRelaySettings]);
-
   const mobileUserSlot = useMemo(() => {
     if (!isMobile) return undefined;
     return (
@@ -258,12 +198,8 @@ export function RemoteAppShell({ children }: RemoteAppShellProps) {
         {!isMobile && (
           <AppBar
             projects={projects}
-            hosts={relayHosts}
-            onPairHostClick={isSignedIn ? handlePairHostClick : undefined}
-            activeHostId={activeHostId}
             onCreateProject={handleCreateProject}
             onWorkspacesClick={handleWorkspacesClick}
-            onHostClick={handleHostClick}
             showWorkspacesButton={false}
             onProjectClick={handleProjectClick}
             onProjectsDragEnd={() => {}}
@@ -326,75 +262,6 @@ export function RemoteAppShell({ children }: RemoteAppShellProps) {
 
             {/* Divider */}
             <div className="mx-3 border-t border-border" />
-
-            {/* Hosts section */}
-            {isSignedIn && relayHosts.length > 0 && (
-              <>
-                <p className="px-4 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-low">
-                  Hosts
-                </p>
-                <div className="px-2">
-                  {relayHosts.map((host) => {
-                    const isOnline = host.status === "online";
-                    const isUnpaired = host.status === "unpaired";
-                    const isClickable = isOnline || isUnpaired;
-
-                    return (
-                      <button
-                        key={host.id}
-                        type="button"
-                        disabled={!isClickable}
-                        onClick={() => {
-                          handleHostClick(host.id, host.status);
-                          setIsDrawerOpen(false);
-                        }}
-                        className={cn(
-                          "flex items-center gap-3 w-full px-3 py-2 rounded-md text-sm text-left",
-                          "transition-colors",
-                          isClickable
-                            ? "cursor-pointer hover:bg-secondary"
-                            : "opacity-50",
-                        )}
-                      >
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-semibold text-brand">
-                          {getHostInitials(host.name)}
-                        </div>
-                        <span className="min-w-0 flex-1 truncate text-normal">
-                          {host.name}
-                        </span>
-                        <span
-                          className={cn(
-                            "h-2 w-2 shrink-0 rounded-full",
-                            isOnline
-                              ? "bg-success"
-                              : isUnpaired
-                                ? "border border-warning bg-white"
-                                : "bg-low",
-                          )}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {/* Link a host button */}
-            {isSignedIn && (
-              <div className="px-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handlePairHostClick();
-                    setIsDrawerOpen(false);
-                  }}
-                  className="flex items-center gap-3 w-full px-3 py-2 rounded-md text-sm text-low hover:text-normal hover:bg-secondary cursor-pointer"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                  Link a host
-                </button>
-              </div>
-            )}
 
             {/* Divider */}
             <div className="mx-3 border-t border-border" />

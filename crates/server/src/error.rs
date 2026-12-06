@@ -8,7 +8,7 @@ use db::models::{
     execution_process::ExecutionProcessError, repo::RepoError, scratch::ScratchError,
     session::SessionError, workspace::WorkspaceError,
 };
-use deployment::{DeploymentError, RelayHostsNotConfigured, RemoteClientNotConfigured};
+use deployment::{DeploymentError, RemoteClientNotConfigured};
 use executors::{
     command::CommandBuildError,
     executors::{ExecutorError, acp::registry::RegistryError},
@@ -17,10 +17,6 @@ use executors::{
 use git::GitServiceError;
 use git_host::GitHostError;
 use local_deployment::pty::PtyError;
-use relay_hosts::{
-    RelayApiError, RelayConnectionError, RelayHostLookupError, RelayPairingClientError,
-};
-use relay_webrtc::WebRtcError;
 use services::services::{
     config::{ConfigError, EditorOpenError},
     container::ContainerError,
@@ -29,7 +25,6 @@ use services::services::{
     repo::RepoError as RepoServiceError,
 };
 use thiserror::Error;
-use trusted_key_auth::error::TrustedKeyAuthError;
 use utils::response::ApiResponse;
 use workspace_manager::WorkspaceError as WorkspaceManagerError;
 use worktree_manager::WorktreeError;
@@ -97,8 +92,6 @@ pub enum ApiError {
     CommandBuilder(#[from] CommandBuildError),
     #[error(transparent)]
     Pty(#[from] PtyError),
-    #[error(transparent)]
-    WebRtc(#[from] WebRtcError),
 }
 
 impl From<&'static str> for ApiError {
@@ -111,18 +104,10 @@ impl From<&'static str> for ApiError {
 /// at once with a clear message instead of making a network call.
 const CLOUD_NOT_CONFIGURED: &str =
     "Cloud features are not configured. Set VK_SHARED_API_BASE to use a self-hosted server.";
-const RELAY_NOT_CONFIGURED: &str =
-    "The relay is not configured. Set VK_SHARED_RELAY_API_BASE to use a self-hosted relay.";
 
 impl From<RemoteClientNotConfigured> for ApiError {
     fn from(_: RemoteClientNotConfigured) -> Self {
         ApiError::CloudNotConfigured(CLOUD_NOT_CONFIGURED)
-    }
-}
-
-impl From<RelayHostsNotConfigured> for ApiError {
-    fn from(_: RelayHostsNotConfigured) -> Self {
-        ApiError::CloudNotConfigured(RELAY_NOT_CONFIGURED)
     }
 }
 
@@ -521,21 +506,6 @@ impl IntoResponse for ApiError {
             ),
             ApiError::Config(_) => ErrorInfo::internal("ConfigError"),
             ApiError::Io(_) => ErrorInfo::internal("IoError"),
-            ApiError::WebRtc(err) => match err {
-                WebRtcError::SessionNotFound { .. } => {
-                    ErrorInfo::not_found("WebRtcError", err.to_string())
-                }
-                WebRtcError::IceGatheringTimedOut
-                | WebRtcError::IceGatheringChannelDropped
-                | WebRtcError::NoLocalDescription
-                | WebRtcError::WebRtc(_) => ErrorInfo::bad_request("WebRtcError", err.to_string()),
-                WebRtcError::ConnectUpstreamWs(_)
-                | WebRtcError::DataChannelSendQueueClosed
-                | WebRtcError::WsBridge(_) => {
-                    ErrorInfo::with_status(StatusCode::BAD_GATEWAY, "WebRtcError", err.to_string())
-                }
-                WebRtcError::SerializeMessage(_) => ErrorInfo::internal("WebRtcError"),
-            },
         };
 
         // Log internal errors so they are visible in server output.
@@ -553,18 +523,6 @@ impl IntoResponse for ApiError {
             .unwrap_or_else(|| format!("{}: {}", info.error_type, self));
         let response = ApiResponse::<()>::error(&message);
         (info.status, Json(response)).into_response()
-    }
-}
-
-impl From<TrustedKeyAuthError> for ApiError {
-    fn from(err: TrustedKeyAuthError) -> Self {
-        match err {
-            TrustedKeyAuthError::Unauthorized => ApiError::Unauthorized,
-            TrustedKeyAuthError::BadRequest(msg) => ApiError::BadRequest(msg),
-            TrustedKeyAuthError::Forbidden(msg) => ApiError::Forbidden(msg),
-            TrustedKeyAuthError::TooManyRequests(msg) => ApiError::TooManyRequests(msg),
-            TrustedKeyAuthError::Io(e) => ApiError::Io(e),
-        }
     }
 }
 
@@ -596,60 +554,6 @@ impl From<RepoServiceError> for ApiError {
     }
 }
 
-impl From<RelayHostLookupError> for ApiError {
-    fn from(err: RelayHostLookupError) -> Self {
-        ApiError::BadRequest(err.to_string())
-    }
-}
-
-impl From<RelayConnectionError> for ApiError {
-    fn from(err: RelayConnectionError) -> Self {
-        match err {
-            RelayConnectionError::NotConfigured => {
-                ApiError::CloudNotConfigured(RELAY_NOT_CONFIGURED)
-            }
-            RelayConnectionError::RemoteClient(ref inner) => {
-                tracing::warn!(%inner, "Relay connection authentication failed");
-                ApiError::Unauthorized
-            }
-            RelayConnectionError::Relay(err) => err.into(),
-        }
-    }
-}
-
-impl From<RelayApiError> for ApiError {
-    fn from(err: RelayApiError) -> Self {
-        tracing::warn!(%err, "Relay transport failed");
-        ApiError::BadGateway(err.to_string())
-    }
-}
-
-impl From<RelayPairingClientError> for ApiError {
-    fn from(err: RelayPairingClientError) -> Self {
-        match err {
-            RelayPairingClientError::NotConfigured => {
-                ApiError::CloudNotConfigured(RELAY_NOT_CONFIGURED)
-            }
-            RelayPairingClientError::RemoteClient(ref inner) => {
-                tracing::warn!(%inner, "Relay host pairing authentication failed");
-                ApiError::Unauthorized
-            }
-            RelayPairingClientError::Pairing(ref detail) => {
-                tracing::warn!(%detail, "Relay host pairing failed");
-                ApiError::BadRequest(err.to_string())
-            }
-            RelayPairingClientError::StoreSerialization(ref detail) => {
-                tracing::error!(%detail, "Failed to serialize relay host credentials");
-                ApiError::BadGateway(err.to_string())
-            }
-            RelayPairingClientError::Store(ref detail) => {
-                tracing::error!(%detail, "Failed to persist paired relay host credentials");
-                ApiError::BadGateway(err.to_string())
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use axum::response::IntoResponse;
@@ -659,9 +563,6 @@ mod tests {
     #[test]
     fn unconfigured_cloud_is_a_clear_bad_request() {
         let response = ApiError::from(RemoteClientNotConfigured).into_response();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-
-        let response = ApiError::from(RelayHostsNotConfigured).into_response();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 }

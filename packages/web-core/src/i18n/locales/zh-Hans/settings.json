@@ -27,14 +27,10 @@
         "organizationsDesc": "管理组织成员和权限",
         "remote-projects": "项目",
         "remote-projectsDesc": "管理项目",
-        "relay": "Remote Access",
-        "relayDesc": "Relay tunnel and enrollment",
         "machineSettings": "Machine Settings",
         "accountSettings": "Account Settings",
-        "pairOtherMachines": "Pair other machines",
         "cloudShutdown": "托管云服务已关闭。",
-        "cloudShutdownLink": "了解更多",
-        "selectHost": "Select host"
+        "cloudShutdownLink": "了解更多"
       }
     },
     "general": {
@@ -542,31 +538,6 @@
         "confirmSwitch": "您有未保存的更改。您确定要切换仓库吗？您的更改将丢失。"
       }
     },
-    "relay": {
-      "title": "Remote Access",
-      "description": "Allow access to this instance from the web via relay tunnel.",
-      "enabled": {
-        "label": "Enable remote access",
-        "helper": "When enabled, this instance can be accessed remotely through a relay tunnel."
-      },
-      "enrollmentCode": {
-        "label": "Pairing Code",
-        "helper": "Enter this code in the browser to pair with this instance.",
-        "loginRequired": "Log in to generate a pairing code.",
-        "fetchError": "Failed to fetch pairing code.",
-        "show": "Show pairing code"
-      },
-      "host": {
-        "label": "主机"
-      },
-      "client": {
-        "label": "客户端"
-      },
-      "overview": {
-        "available": "Available",
-        "unavailable": "Unavailable"
-      }
-    },
     "remoteProjects": {
       "title": "Remote Projects",
       "description": "Manage cloud-synced projects across organizations.",
@@ -619,9 +590,7 @@
     "hostPicker": {
       "thisMachine": "This machine",
       "localHost": "Local host",
-      "remoteHost": "Remote host",
       "noHostAvailable": "No host is available for host-specific settings yet.",
-      "pairMachineHint": "Pair a machine to open machine settings.",
       "selectMachineHint": "Select a machine to open machine settings."
     }
   },

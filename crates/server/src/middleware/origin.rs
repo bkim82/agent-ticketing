@@ -18,7 +18,6 @@ use axum::{
     http::{HeaderValue, StatusCode, header, uri::Authority},
     response::Response,
 };
-use relay_client::RELAY_HEADER;
 use url::Url;
 
 /// Comma-separated hostnames, besides this machine's own names, that the
@@ -199,14 +198,6 @@ fn check_host<B>(req: &Request<B>, policy: &AccessPolicy) -> Result<(), Response
 fn check_request<B>(req: &Request<B>, policy: &AccessPolicy) -> Result<(), Response> {
     check_host(req, policy)?;
 
-    // Relayed requests carry the remote client's Origin. They are checked by
-    // `relay_request_guard` instead, which requires a signature from a paired
-    // device. The relay tunnel rewrites their `Host` to the local address, so
-    // they pass the Host check above like any local request.
-    if is_relay_request(req) {
-        return Ok(());
-    }
-
     let Some(origin) = get_header(req, header::ORIGIN) else {
         return Ok(());
     };
@@ -240,13 +231,6 @@ fn get_header<B>(req: &Request<B>, name: header::HeaderName) -> Option<&str> {
         .get(name)
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
-}
-
-fn is_relay_request<B>(req: &Request<B>) -> bool {
-    req.headers()
-        .get(RELAY_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.trim() == "1")
 }
 
 fn forbidden() -> Response {
@@ -461,25 +445,6 @@ mod tests {
             .unwrap();
         let body = String::from_utf8(body.to_vec()).unwrap();
         assert!(body.contains(ALLOWED_HOSTS_ENV), "{body}");
-    }
-
-    #[test]
-    fn relayed_requests_still_need_an_allowed_host() {
-        // A rebound page can set `x-vk-relayed` itself.
-        let mut req = make_request(
-            Some("http://attacker.evil.example"),
-            Some("attacker.evil.example"),
-        );
-        req.headers_mut()
-            .insert(RELAY_HEADER, HeaderValue::from_static("1"));
-        assert!(is_forbidden(check_request(&req, &default_policy())));
-
-        // What the relay tunnel sends after rewriting Host: the remote web
-        // app's Origin, checked by `relay_request_guard` instead.
-        let mut req = make_request(Some("https://cloud.example.com"), Some("127.0.0.1:3000"));
-        req.headers_mut()
-            .insert(RELAY_HEADER, HeaderValue::from_static("1"));
-        assert!(check_request(&req, &default_policy()).is_ok());
     }
 
     #[test]

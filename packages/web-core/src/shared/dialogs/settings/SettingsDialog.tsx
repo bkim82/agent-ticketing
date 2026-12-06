@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { CaretLeftIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { CaretLeftIcon, XIcon } from '@phosphor-icons/react';
 import { create, useModal } from '@ebay/nice-modal-react';
 import { defineModal } from '@/shared/lib/modals';
 
 import { cn } from '@/shared/lib/utils';
 import { SettingsSection } from './settings/SettingsSection';
-import { SettingsSelect } from './settings/shared/SettingsComponents';
 import type {
   SettingsSectionType,
   SettingsSectionInitialState,
@@ -17,10 +16,7 @@ import {
   isHostSpecificSettingsSection,
   type SettingsSectionDefinition,
 } from './settings/settingsRegistry';
-import {
-  useCloudAvailable,
-  useRelayAvailable,
-} from '@/shared/hooks/useCloudAvailability';
+import { useCloudAvailable } from '@/shared/hooks/useCloudAvailability';
 import {
   SettingsDirtyProvider,
   useSettingsDirty,
@@ -42,11 +38,7 @@ const CLOUD_SHUTDOWN_URL = 'https://vibekanban.com/shutdown';
 
 function useAvailableSettingsSections(): SettingsSectionDefinition[] {
   const cloud = useCloudAvailable();
-  const relay = useRelayAvailable();
-  return useMemo(
-    () => getAvailableSettingsSections({ cloud, relay }),
-    [cloud, relay]
-  );
+  return useMemo(() => getAvailableSettingsSections({ cloud }), [cloud]);
 }
 
 interface SettingsDialogContentProps {
@@ -63,34 +55,14 @@ function SettingsDialogNavigation({
   onSectionSelect: (sectionId: SettingsSectionType) => void;
 }) {
   const { t } = useTranslation('settings');
-  const {
-    availableHosts,
-    hostsResolved,
-    selectedHost,
-    selectedHostId,
-    setSelectedHostId,
-  } = useSettingsHost();
+  const { hostsResolved, selectedHost } = useSettingsHost();
   const cloudAvailable = useCloudAvailable();
-  const relayAvailable = useRelayAvailable();
   const sections = useAvailableSettingsSections();
   const hostSections = sections.filter((section) => section.group === 'host');
   const universalSections = sections.filter(
     (section) => section.group === 'universal'
   );
-  const hostOptions = availableHosts.map((host) => ({
-    value: host.id,
-    label: host.status != null ? `${host.label} (${host.status})` : host.label,
-  }));
   const hostSettingsDisabled = !hostsResolved || !selectedHost;
-  const hostHint = !hostsResolved
-    ? t('settings.general.loading')
-    : availableHosts.length === 0
-      ? t('settings.hostPicker.pairMachineHint')
-      : t('settings.hostPicker.selectMachineHint');
-
-  const handlePairOtherMachines = () => {
-    onSectionSelect('relay');
-  };
 
   const renderSectionButton = (sectionId: SettingsSectionType) => {
     const section = sections.find((item) => item.id === sectionId);
@@ -131,26 +103,6 @@ function SettingsDialogNavigation({
             {t('settings.layout.nav.machineSettings')}
           </div>
         </div>
-        {relayAvailable && (
-          <div className="px-2">
-            <SettingsSelect
-              value={selectedHostId ?? undefined}
-              options={hostOptions}
-              actions={[
-                {
-                  label: t('settings.layout.nav.pairOtherMachines'),
-                  icon: PlusIcon,
-                  onClick: handlePairOtherMachines,
-                },
-              ]}
-              onChange={setSelectedHostId}
-              placeholder={t('settings.layout.nav.selectHost')}
-            />
-            {hostSettingsDisabled && (
-              <p className="mt-2 px-1 text-xs text-low">{hostHint}</p>
-            )}
-          </div>
-        )}
         <div className="flex flex-col gap-1">
           {hostSections.map((section) => renderSectionButton(section.id))}
         </div>

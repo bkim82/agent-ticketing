@@ -194,7 +194,8 @@ export function isDestinationAvailable(
     return false;
   }
 
-  if (getDestinationHostId(destination) !== null && !availability.relay) {
+  // Other machines' workspaces are never reachable from here.
+  if (getDestinationHostId(destination) !== null) {
     return false;
   }
 

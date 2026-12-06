@@ -5,7 +5,6 @@ import {
   CloudIcon,
   CpuIcon,
   PlugIcon,
-  BroadcastIcon,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import type { CloudAvailability } from '@/shared/hooks/useCloudAvailability';
@@ -15,7 +14,6 @@ import { OrganizationsSettingsSection } from './OrganizationsSettingsSection';
 import { RemoteProjectsSettingsSection } from './RemoteProjectsSettingsSection';
 import { AgentsSettingsSection } from './AgentsSettingsSection';
 import { McpSettingsSection } from './McpSettingsSection';
-import { RelaySettingsSectionContent } from './RelaySettingsSection';
 
 export type SettingsSectionType =
   | 'general'
@@ -23,8 +21,7 @@ export type SettingsSectionType =
   | 'organizations'
   | 'remote-projects'
   | 'agents'
-  | 'mcp'
-  | 'relay';
+  | 'mcp';
 
 export type SettingsSectionGroup = 'host' | 'universal';
 
@@ -36,7 +33,6 @@ export type SettingsSectionInitialState = {
     { organizationId?: string; projectId?: string } | undefined;
   agents: { executor?: string; variant?: string } | undefined;
   mcp: undefined;
-  relay: { hostId?: string } | undefined;
 };
 
 export interface SettingsSectionDefinition {
@@ -64,7 +60,6 @@ export const SETTINGS_SECTION_DEFINITIONS: SettingsSectionDefinition[] = [
     group: 'universal',
     requires: 'cloud',
   },
-  { id: 'relay', icon: BroadcastIcon, group: 'universal', requires: 'relay' },
 ];
 
 export function getAvailableSettingsSections(
@@ -86,8 +81,7 @@ export function isHostSpecificSettingsSection(
 
 export function renderSettingsSection(
   type: SettingsSectionType,
-  initialState?: SettingsSectionInitialState[SettingsSectionType],
-  onClose?: () => void
+  initialState?: SettingsSectionInitialState[SettingsSectionType]
 ) {
   switch (type) {
     case 'general':
@@ -112,13 +106,6 @@ export function renderSettingsSection(
       return <AgentsSettingsSection />;
     case 'mcp':
       return <McpSettingsSection />;
-    case 'relay':
-      return (
-        <RelaySettingsSectionContent
-          initialState={initialState as SettingsSectionInitialState['relay']}
-          onClose={onClose}
-        />
-      );
     default:
       return <GeneralSettingsSection />;
   }

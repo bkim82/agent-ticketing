@@ -4,7 +4,6 @@ pub mod blobs;
 pub mod digest;
 pub mod electric_publications;
 pub mod export;
-pub mod hosts;
 pub mod identity_errors;
 pub mod invitations;
 pub mod issue_assignees;

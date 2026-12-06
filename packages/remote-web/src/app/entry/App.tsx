@@ -4,8 +4,8 @@ import { router } from "@remote/app/router";
 import { AppRuntimeProvider } from "@/shared/hooks/useAppRuntime";
 import { CloudAvailabilityProvider } from "@/shared/hooks/useCloudAvailability";
 
-// The remote web app is served by the cloud itself, so both are always there.
-const REMOTE_CLOUD_AVAILABILITY = { cloud: true, relay: true };
+// The remote web app is served by the shared server itself.
+const REMOTE_CLOUD_AVAILABILITY = { cloud: true };
 
 export function AppRouter() {
   return (
