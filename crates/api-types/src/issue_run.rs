@@ -68,3 +68,29 @@ pub struct FinishRunRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result_summary: Option<String>,
 }
+
+/// Adds an action to the end of a ticket's queue. It runs on the requester's
+/// machine when its turn comes.
+#[derive(Debug, Serialize, Deserialize, TS)]
+pub struct QueueRunRequest {
+    pub action: RunAction,
+}
+
+/// A queued run of the caller's whose turn has come, with what their app
+/// needs to start it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct NextRun {
+    pub run: IssueRun,
+    pub issue_title: String,
+    pub issue_description: Option<String>,
+    /// The caller's local workspace to run it in: the one the run is bound
+    /// to, else the caller's latest workspace on the ticket.
+    pub local_workspace_id: Option<Uuid>,
+}
+
+/// Marks a queued run as failed before it could start.
+#[derive(Debug, Serialize, Deserialize, TS)]
+pub struct FailQueuedRunRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_summary: Option<String>,
+}

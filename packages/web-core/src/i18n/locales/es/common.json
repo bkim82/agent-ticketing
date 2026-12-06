@@ -580,6 +580,18 @@
       "failed": "Fallido"
     },
     "ownerOffline": "Propietario desconectado",
+    "queue": {
+      "title": "Cola de acciones",
+      "empty": "No hay nada en cola. Cada acción se ejecuta en orden en la máquina de quien la puso en cola.",
+      "hint": "Las acciones se ejecutan en orden, en la máquina de quien las puso en cola. Solo esa persona puede quitar una acción en cola.",
+      "remove": "Quitar de la cola",
+      "queueError": "No se pudo poner la acción en cola.",
+      "removeError": "No se pudo quitar la acción.",
+      "noAgent": "No hay ningún agente configurado. Elige uno en Configuración.",
+      "noRepo": "No hay repositorio que usar. Crea un espacio de trabajo para este proyecto una vez para que la cola sepa qué repositorio y rama usar.",
+      "noWorkspace": "No hay espacio de trabajo para este ticket en la máquina de quien lo pidió. Pon primero Implementar en la cola.",
+      "startError": "No se pudo iniciar la acción."
+    },
     "pullRequest": "PR",
     "lock": {
       "inUseBy": "En uso por {{name}}",

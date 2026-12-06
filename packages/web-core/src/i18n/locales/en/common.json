@@ -580,6 +580,18 @@
       "failed": "Failed"
     },
     "ownerOffline": "Owner offline",
+    "queue": {
+      "title": "Action queue",
+      "empty": "Nothing queued. Each action runs in order on the machine of the person who queued it.",
+      "hint": "Actions run in order, on the machine of the person who queued them. Only they can remove a queued action.",
+      "remove": "Remove from queue",
+      "queueError": "Couldn't queue the action.",
+      "removeError": "Couldn't remove the action.",
+      "noAgent": "No coding agent is set. Choose one in Settings.",
+      "noRepo": "No repository to use. Create a workspace for this project once, so the queue knows which repository and branch to use.",
+      "noWorkspace": "No workspace for this ticket on the requester's machine. Queue Implement first.",
+      "startError": "Couldn't start the action."
+    },
     "pullRequest": "PR",
     "lock": {
       "inUseBy": "In use by {{name}}",

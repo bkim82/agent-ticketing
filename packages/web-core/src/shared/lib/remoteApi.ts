@@ -6,6 +6,9 @@ import type {
   ConfirmUploadRequest,
   InitUploadRequest,
   InitUploadResponse,
+  IssueRun,
+  NextRun,
+  RunAction,
   UpdateIssueRequest,
   UpdateProjectRequest,
   UpdateProjectStatusRequest,
@@ -345,4 +348,52 @@ export async function fetchAttachmentSasUrl(
     expiresAt: Date.now() + SAS_URL_TTL_MS,
   });
   return data.url;
+}
+
+/** Adds an action to the end of a ticket's queue. */
+export async function queueIssueRun(
+  issueId: string,
+  action: RunAction
+): Promise<IssueRun> {
+  const response = await makeRequest(`/v1/issues/${issueId}/runs`, {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Failed to queue run');
+  }
+  return response.json();
+}
+
+/** Takes one of your queued runs out of its ticket's queue. */
+export async function removeQueuedRun(runId: string): Promise<void> {
+  const response = await makeRequest(`/v1/runs/${runId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Failed to remove queued run');
+  }
+}
+
+/** Marks one of your queued runs as failed when it can't be started. */
+export async function failQueuedRun(
+  runId: string,
+  resultSummary: string
+): Promise<void> {
+  const response = await makeRequest(`/v1/runs/${runId}/fail`, {
+    method: 'POST',
+    body: JSON.stringify({ result_summary: resultSummary }),
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Failed to update queued run');
+  }
+}
+
+/** Your queued runs whose turn has come. */
+export async function fetchNextRuns(): Promise<NextRun[]> {
+  const response = await makeRequest('/v1/runs/next');
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Failed to load queued runs');
+  }
+  return response.json();
 }

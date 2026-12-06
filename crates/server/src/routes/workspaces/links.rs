@@ -6,7 +6,10 @@ use axum::{
     response::Json as ResponseJson,
     routing::{delete, post},
 };
-use db::models::{merge::MergeStatus, pull_request::PullRequest, workspace::Workspace};
+use db::models::{
+    execution_process::ExecutionProcess, merge::MergeStatus, pull_request::PullRequest,
+    workspace::Workspace,
+};
 use deployment::Deployment;
 use serde::Deserialize;
 use services::services::{diff_stream, remote_client::RemoteClientError, remote_sync};
@@ -43,6 +46,18 @@ pub async fn link_workspace(
             lines_removed: stats.as_ref().map(|s| s.lines_removed as i32),
         })
         .await?;
+
+    // A new workspace starts its agent before it is linked, so tell the
+    // board now that the ticket has a run going.
+    if ExecutionProcess::has_running_non_dev_server_processes_for_workspace(
+        &deployment.db().pool,
+        workspace.id,
+    )
+    .await
+    .unwrap_or(false)
+    {
+        remote_sync::report_run_started(&client, workspace.id).await;
+    }
 
     {
         let pool = deployment.db().pool.clone();

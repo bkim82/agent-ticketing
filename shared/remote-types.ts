@@ -64,6 +64,17 @@ position: number, result_summary: string | null, pr_url: string | null, created_
  */
 owner_last_seen_at: string | null, };
 
+export type QueueRunRequest = { action: RunAction, };
+
+export type NextRun = { run: IssueRun, issue_title: string, issue_description: string | null, 
+/**
+ * The caller's local workspace to run it in: the one the run is bound
+ * to, else the caller's latest workspace on the ticket.
+ */
+local_workspace_id: string | null, };
+
+export type FailQueuedRunRequest = { result_summary?: string | null, };
+
 export type IssuePriority = "urgent" | "high" | "medium" | "low";
 
 export type IssueSortField = "sort_order" | "priority" | "created_at" | "updated_at" | "title";

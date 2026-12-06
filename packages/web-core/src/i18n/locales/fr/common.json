@@ -580,6 +580,18 @@
       "failed": "Échec"
     },
     "ownerOffline": "Propriétaire hors ligne",
+    "queue": {
+      "title": "File d'actions",
+      "empty": "Rien en file. Chaque action s'exécute dans l'ordre sur la machine de la personne qui l'a ajoutée.",
+      "hint": "Les actions s'exécutent dans l'ordre, sur la machine de la personne qui les a ajoutées. Seule cette personne peut retirer une action en file.",
+      "remove": "Retirer de la file",
+      "queueError": "Impossible d'ajouter l'action à la file.",
+      "removeError": "Impossible de retirer l'action.",
+      "noAgent": "Aucun agent n'est configuré. Choisissez-en un dans les paramètres.",
+      "noRepo": "Aucun dépôt à utiliser. Créez une fois un espace de travail pour ce projet afin que la file sache quel dépôt et quelle branche utiliser.",
+      "noWorkspace": "Aucun espace de travail pour ce ticket sur la machine du demandeur. Ajoutez d'abord Implémenter à la file.",
+      "startError": "Impossible de démarrer l'action."
+    },
     "pullRequest": "PR",
     "lock": {
       "inUseBy": "Utilisé par {{name}}",
