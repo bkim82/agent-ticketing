@@ -580,6 +580,19 @@
       "failed": "失敗"
     },
     "ownerOffline": "擁有者離線",
-    "pullRequest": "PR"
+    "pullRequest": "PR",
+    "lock": {
+      "inUseBy": "{{name}} 正在使用",
+      "ownedBy": "{{name}} 的執行",
+      "anotherMember": "其他成員",
+      "actions": {
+        "followUp": "傳送後續訊息",
+        "stop": "停止執行",
+        "retry": "重試",
+        "reviewDiff": "審查差異",
+        "merge": "合併",
+        "openPr": "建立拉取請求"
+      }
+    }
   }
 }

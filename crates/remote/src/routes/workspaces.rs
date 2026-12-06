@@ -22,6 +22,22 @@ use crate::{
     },
 };
 
+/// Workspaces belong to the person whose machine runs them. Only that person
+/// may change, unlink, delete or merge one; everyone else can only look.
+pub(super) fn ensure_workspace_owner(
+    workspace: &Workspace,
+    user_id: Uuid,
+) -> Result<(), ErrorResponse> {
+    if workspace.owner_user_id == user_id {
+        Ok(())
+    } else {
+        Err(ErrorResponse::new(
+            StatusCode::FORBIDDEN,
+            "only the workspace owner can do this",
+        ))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct CreateWorkspaceRequest {
     pub project_id: Uuid,
@@ -119,6 +135,7 @@ async fn update_workspace(
         .ok_or_else(|| ErrorResponse::new(StatusCode::NOT_FOUND, "workspace not found"))?;
 
     ensure_project_access(state.pool(), ctx.user.id, workspace.project_id).await?;
+    ensure_workspace_owner(&workspace, ctx.user.id)?;
 
     let updated = WorkspaceRepository::update(
         state.pool(),
@@ -160,6 +177,7 @@ async fn sync_issue_status_from_local_merge(
         .ok_or_else(|| ErrorResponse::new(StatusCode::NOT_FOUND, "workspace not found"))?;
 
     ensure_project_access(state.pool(), ctx.user.id, workspace.project_id).await?;
+    ensure_workspace_owner(&workspace, ctx.user.id)?;
 
     let Some(issue_id) = workspace.issue_id else {
         return Ok(StatusCode::NO_CONTENT);
@@ -202,6 +220,7 @@ async fn delete_workspace(
         .ok_or_else(|| ErrorResponse::new(StatusCode::NOT_FOUND, "workspace not found"))?;
 
     ensure_project_access(state.pool(), ctx.user.id, workspace.project_id).await?;
+    ensure_workspace_owner(&workspace, ctx.user.id)?;
 
     WorkspaceRepository::delete_by_local_id(state.pool(), payload.local_workspace_id)
         .await
@@ -238,6 +257,7 @@ async fn unlink_workspace(
         .ok_or_else(|| ErrorResponse::new(StatusCode::NOT_FOUND, "workspace not found"))?;
 
     ensure_project_access(state.pool(), ctx.user.id, workspace.project_id).await?;
+    ensure_workspace_owner(&workspace, ctx.user.id)?;
 
     WorkspaceRepository::delete(state.pool(), workspace_id)
         .await

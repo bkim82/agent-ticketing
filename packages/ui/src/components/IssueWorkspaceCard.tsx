@@ -9,15 +9,28 @@ import {
   HandIcon,
   TriangleIcon,
   CircleIcon,
+  LockSimpleIcon,
 } from '@phosphor-icons/react';
-import { UserAvatar, type UserAvatarUser } from './UserAvatar';
+import { UserAvatar, buildLabel, type UserAvatarUser } from './UserAvatar';
 import { RunningDots } from './RunningDots';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './DropdownMenu';
+
+/** Things only the person whose machine runs the workspace can do. */
+const OWNER_ONLY_ACTIONS = [
+  'followUp',
+  'stop',
+  'retry',
+  'reviewDiff',
+  'merge',
+  'openPr',
+] as const;
 
 export interface WorkspacePr {
   number: number;
@@ -77,16 +90,19 @@ export interface IssueWorkspaceCreateCardProps {
 interface IssueWorkspaceCardContainerProps {
   onClick?: () => void;
   className?: string;
+  title?: string;
   children: React.ReactNode;
 }
 
 function IssueWorkspaceCardContainer({
   onClick,
   className,
+  title,
   children,
 }: IssueWorkspaceCardContainerProps) {
   return (
     <div
+      title={title}
       className={cn(
         'flex flex-col gap-half p-base bg-panel rounded-sm transition-all duration-150',
         onClick && 'cursor-pointer hover:bg-secondary/70',
@@ -140,6 +156,17 @@ export function IssueWorkspaceCard({
   const isFailed =
     workspace.latestProcessStatus === 'failed' ||
     workspace.latestProcessStatus === 'killed';
+  // Someone else's workspace: its run lives on their machine, so show the
+  // run controls disabled rather than hiding them.
+  const isLocked = !workspace.isOwnedByCurrentUser;
+  const ownerName = workspace.owner
+    ? buildLabel(workspace.owner)
+    : t('runs.lock.anotherMember');
+  const runActive =
+    workspace.run?.status === 'running' || workspace.run?.status === 'queued';
+  const lockText = runActive
+    ? t('runs.lock.inUseBy', { name: ownerName })
+    : t('runs.lock.ownedBy', { name: ownerName });
   const hasLiveStatusIndicator =
     hasRunningDevServer ||
     isFailed ||
@@ -147,7 +174,11 @@ export function IssueWorkspaceCard({
     (hasUnseenActivity && !isRunning);
 
   return (
-    <IssueWorkspaceCardContainer onClick={onClick} className={className}>
+    <IssueWorkspaceCardContainer
+      onClick={onClick}
+      className={className}
+      title={isLocked ? lockText : undefined}
+    >
       {/* Row 1: Status badge + Name (left), Owner avatar + menu (right) */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-half min-w-0">
@@ -177,7 +208,7 @@ export function IssueWorkspaceCard({
               className="h-5 w-5 text-[10px] border-2 border-panel"
             />
           )}
-          {(onUnlink || onDelete) && (
+          {(onUnlink || onDelete || isLocked) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -192,6 +223,28 @@ export function IssueWorkspaceCard({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {isLocked && (
+                  <>
+                    <DropdownMenuLabel className="flex items-center gap-half text-xs text-low font-normal">
+                      <LockSimpleIcon className="size-icon-xs" />
+                      {lockText}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {OWNER_ONLY_ACTIONS.map((action) => (
+                      <DropdownMenuItem key={action} disabled>
+                        {t(`runs.lock.actions.${action}`)}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuItem disabled>
+                      <LinkBreakIcon className="size-icon-xs" />
+                      {t('workspaces.unlinkFromIssue')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled>
+                      <TrashIcon className="size-icon-xs" />
+                      {t('workspaces.deleteWorkspace')}
+                    </DropdownMenuItem>
+                  </>
+                )}
                 {onUnlink && (
                   <DropdownMenuItem
                     onClick={(e) => {
@@ -320,6 +373,12 @@ export function IssueWorkspaceCard({
         </div>
       </div>
       {workspace.run && <WorkspaceRunRow run={workspace.run} />}
+      {isLocked && (
+        <div className="flex items-center gap-half text-xs text-low min-w-0">
+          <LockSimpleIcon className="size-icon-xs shrink-0" />
+          <span className="truncate">{lockText}</span>
+        </div>
+      )}
     </IssueWorkspaceCardContainer>
   );
 }

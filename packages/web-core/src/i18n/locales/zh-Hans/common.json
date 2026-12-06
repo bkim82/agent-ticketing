@@ -580,6 +580,19 @@
       "failed": "失败"
     },
     "ownerOffline": "所有者离线",
-    "pullRequest": "PR"
+    "pullRequest": "PR",
+    "lock": {
+      "inUseBy": "{{name}} 正在使用",
+      "ownedBy": "{{name}} 的运行",
+      "anotherMember": "其他成员",
+      "actions": {
+        "followUp": "发送后续消息",
+        "stop": "停止运行",
+        "retry": "重试",
+        "reviewDiff": "审查差异",
+        "merge": "合并",
+        "openPr": "创建拉取请求"
+      }
+    }
   }
 }

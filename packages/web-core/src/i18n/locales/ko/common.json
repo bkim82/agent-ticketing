@@ -580,6 +580,19 @@
       "failed": "실패"
     },
     "ownerOffline": "소유자 오프라인",
-    "pullRequest": "PR"
+    "pullRequest": "PR",
+    "lock": {
+      "inUseBy": "{{name}}님이 사용 중",
+      "ownedBy": "{{name}}님의 실행",
+      "anotherMember": "다른 멤버",
+      "actions": {
+        "followUp": "후속 메시지 보내기",
+        "stop": "실행 중지",
+        "retry": "다시 시도",
+        "reviewDiff": "diff 검토",
+        "merge": "병합",
+        "openPr": "풀 리퀘스트 열기"
+      }
+    }
   }
 }

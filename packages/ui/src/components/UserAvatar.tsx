@@ -41,7 +41,7 @@ const buildInitials = (user: UserAvatarUser): string => {
   return handle ?? '?';
 };
 
-const buildLabel = (user: UserAvatarUser): string => {
+export const buildLabel = (user: UserAvatarUser): string => {
   const name = [user.first_name, user.last_name]
     .filter((value): value is string => Boolean(value && value.trim()))
     .join(' ');

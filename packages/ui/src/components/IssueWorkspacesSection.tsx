@@ -66,7 +66,9 @@ export function IssueWorkspacesSection({
                     : undefined
                 }
                 onUnlink={
-                  onUnlinkWorkspace && localWorkspaceId
+                  onUnlinkWorkspace &&
+                  localWorkspaceId &&
+                  workspace.isOwnedByCurrentUser
                     ? () => onUnlinkWorkspace(localWorkspaceId)
                     : undefined
                 }

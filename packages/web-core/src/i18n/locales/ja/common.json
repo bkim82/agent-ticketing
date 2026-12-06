@@ -580,6 +580,19 @@
       "failed": "失敗"
     },
     "ownerOffline": "所有者はオフライン",
-    "pullRequest": "PR"
+    "pullRequest": "PR",
+    "lock": {
+      "inUseBy": "{{name}} が使用中",
+      "ownedBy": "{{name}} の実行",
+      "anotherMember": "別のメンバー",
+      "actions": {
+        "followUp": "フォローアップを送信",
+        "stop": "実行を停止",
+        "retry": "再試行",
+        "reviewDiff": "差分をレビュー",
+        "merge": "マージ",
+        "openPr": "プルリクエストを作成"
+      }
+    }
   }
 }

@@ -281,6 +281,8 @@ async fn upsert_pull_request(
             ErrorResponse::new(StatusCode::NOT_FOUND, "workspace not found")
         })?;
 
+    super::workspaces::ensure_workspace_owner(&workspace, ctx.user.id)?;
+
     let issue_id = workspace
         .issue_id
         .ok_or_else(|| ErrorResponse::new(StatusCode::BAD_REQUEST, "workspace has no issue"))?;

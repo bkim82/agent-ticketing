@@ -580,6 +580,19 @@
       "failed": "Fallido"
     },
     "ownerOffline": "Propietario desconectado",
-    "pullRequest": "PR"
+    "pullRequest": "PR",
+    "lock": {
+      "inUseBy": "En uso por {{name}}",
+      "ownedBy": "Ejecución de {{name}}",
+      "anotherMember": "otro miembro",
+      "actions": {
+        "followUp": "Enviar seguimiento",
+        "stop": "Detener ejecución",
+        "retry": "Reintentar",
+        "reviewDiff": "Revisar diff",
+        "merge": "Fusionar",
+        "openPr": "Abrir pull request"
+      }
+    }
   }
 }
